@@ -8,11 +8,12 @@
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{StaticResource AppCanvas}" Foreground="{StaticResource AppText}"
         FontFamily="Segoe UI" FontSize="15">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0"/>
+        <shell:WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0"/>
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="CoverFieldVisibility"/>
         <local:CoverImageConverter x:Key="CoverImage"/>
+        <local:CoverLaunchActionConverter x:Key="CoverLaunchAction"/>
         <Style x:Key="GameContextMenu" TargetType="ContextMenu">
             <Setter Property="Background" Value="{StaticResource AppSurface}"/>
             <Setter Property="BorderBrush" Value="{StaticResource AppOutline}"/>
@@ -108,6 +109,12 @@
         <DataTemplate x:Key="GameCover">
             <Border Background="{Binding Color}" CornerRadius="6">
                 <Grid ClipToBounds="True">
+                    <Image Source="{Binding Source, ElementName=Cover}" Stretch="UniformToFill" Opacity="0.85"
+                           IsHitTestVisible="False">
+                        <Image.Effect>
+                            <BlurEffect Radius="16"/>
+                        </Image.Effect>
+                    </Image>
                     <TextBlock Text="{Binding Initials}" Foreground="White" FontSize="36" FontWeight="Bold"
                                HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock.Style>
@@ -121,14 +128,8 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <Image x:Name="Cover" Stretch="UniformToFill"
+                    <Image x:Name="Cover" Stretch="Uniform" Source="{Binding CoverFile, Converter={StaticResource CoverImage}}"
                            AutomationProperties.Name="Capa do jogo" ToolTip="{Binding CoverCredit}">
-                        <Image.Source>
-                            <MultiBinding Converter="{StaticResource CoverImage}">
-                                <Binding Path="CoverFile"/>
-                                <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ContentControl}"/>
-                            </MultiBinding>
-                        </Image.Source>
                         <Image.Style>
                             <Style TargetType="Image">
                                 <Style.Triggers>
@@ -139,7 +140,7 @@
                             </Style>
                         </Image.Style>
                     </Image>
-                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" CornerRadius="4"
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="4" CornerRadius="4"
                             Padding="5,3" ToolTip="{Binding Platform}">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -479,8 +480,8 @@
     </Window.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}" BorderThickness="0,0,0,1">
-            <DockPanel Margin="18,6,8,6" AutomationProperties.Name="Barra de tarefas">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <DockPanel Margin="18,12,8,12" AutomationProperties.Name="Barra de tarefas">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button Content="−" Width="42" Padding="0" Click="MinimizeApp" ToolTip="Minimizar"
                             AutomationProperties.Name="Minimizar" Style="{StaticResource SelectionSectionLink}"/>
                     <Button Content="□" Width="42" Padding="0" Click="ToggleAppMaximized" ToolTip="Maximizar ou restaurar"
@@ -488,12 +489,12 @@
                     <Button Content="×" Width="42" Padding="0" Click="CloseApp" ToolTip="Fechar"
                             AutomationProperties.Name="Fechar" Style="{StaticResource SelectionSectionLink}"/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Height="38" VerticalAlignment="Top">
+                <StackPanel Orientation="Horizontal" Height="38" VerticalAlignment="Center">
                     <Image x:Name="HeaderLogo" Source="{StaticResource AppLogo}" Width="35" Height="35"
                            Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Stocollection" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Grid Margin="36,0,0,0" VerticalAlignment="Top" Visibility="{Binding Visibility, ElementName=Library}"
+                <Grid Margin="36,0,0,0" VerticalAlignment="Center" Visibility="{Binding Visibility, ElementName=Library}"
                       shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button x:Name="LibraryMenuButton" Content="Biblioteca ▾" Click="OpenLibraryMenu"
                             Height="38" Padding="18,8" Background="{StaticResource AppAccent}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppAccent}"
@@ -524,7 +525,7 @@
                         </Border>
                     </Popup>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Margin="8,0,0,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button Content="☷  Listas" Click="OpenListsNavigation" Style="{StaticResource SelectionSectionLink}"/>
                     <Button Content="♡  Progresso" Click="OpenProgressNavigation" Style="{StaticResource SelectionSectionLink}"/>
                     <Button Content="♧  Integrações" Click="OpenIntegrationsNavigation" Style="{StaticResource SelectionSectionLink}"/>
@@ -1011,11 +1012,46 @@
                                         Unloaded="GamePreviewLeft" IsVisibleChanged="GamePreviewVisibilityChanged"
                                         DataContextChanged="GamePreviewVisibilityChanged">
 
-                                <Grid Height="{Binding CoverImageSize.Height, RelativeSource={RelativeSource AncestorType=local:MainWindow}}">
+                                <Grid VerticalAlignment="Top">
+                                    <Grid.Style>
+                                        <Style TargetType="Grid">
+                                            <Setter Property="Height" Value="{Binding CoverImageSize.Height, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Platform}" Value="Nintendo Switch">
+                                                    <Setter Property="Height" Value="{Binding SwitchCoverHeight, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Platform}" Value="Switch 2">
+                                                    <Setter Property="Height" Value="{Binding SwitchCoverHeight, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Grid.Style>
                                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource GameCover}"
-                                                    Tag="{Binding SquareLibraryCovers, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
                                                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="4">
+                                        <Button Click="CoverLaunchClicked" FontSize="17"
+                                                ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                                                AutomationProperties.Name="{Binding Tag, RelativeSource={RelativeSource Self}}">
+                                            <Button.Tag>
+                                                <MultiBinding Converter="{StaticResource CoverLaunchAction}">
+                                                    <Binding/>
+                                                    <Binding Path="SteamInstallationState" RelativeSource="{RelativeSource AncestorType=local:MainWindow}"/>
+                                                </MultiBinding>
+                                            </Button.Tag>
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource CoverAction}">
+                                                    <Setter Property="Content" Value="▶"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Tag" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                        <Trigger Property="Tag" Value="Instalar">
+                                                            <Setter Property="Content" Value="↓"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                         <Button Style="{StaticResource CoverAction}" Click="GameClicked"
                                                 ToolTip="Abrir detalhes" AutomationProperties.Name="Abrir detalhes">
                                             <Path Data="M 5,1 A 1,1 0 1 0 5,3 A 1,1 0 1 0 5,1 M 4,6 H 6 V 13 M 3,13 H 9"

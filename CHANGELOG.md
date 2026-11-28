@@ -1,5 +1,39 @@
 # Histórico de versões
 
+## 0.1.0-alpha.9
+
+- Aumenta o espaçamento vertical e centraliza os controles na barra superior.
+
+## 0.1.0-alpha.8
+
+- Ordena a biblioteca com jogos instalados primeiro ou pela ordem das listas de reprodução.
+
+## 0.1.0-alpha.7
+
+- Corrige a abertura de bibliotecas já migradas para a versão 14 do SQLite e restaura o acesso à importação.
+
+## 0.1.0-alpha.6
+
+- Fecha os detalhes e limpa a seleção da grade e da lista lateral ao salvar a edição de um jogo.
+
+## 0.1.0-alpha.5
+
+- Restaura a seleção e o painel de detalhes ao salvar a edição de um jogo.
+- Remove sufixos de ROM na busca de metadados e confirma a plataforma Switch 2 no IGDB.
+- Reabre buscas sem correspondência para jogos de Switch 2 e ao corrigir a identificação de jogos locais.
+
+## 0.1.0-alpha.4
+
+- Ícones na base da capa, com atalhos para jogar ou instalar quando disponíveis.
+- Fundo derivado da própria arte para preencher a diferença de proporção e manter a capa inteira.
+
+## 0.1.0-alpha.3
+
+- Versão do aplicativo exibida no cabeçalho das Configurações.
+- Capas inteiras na biblioteca, com proporções 2:3 para Steam e 5:8 para Switch e Switch 2.
+- Importação de jogos de emulador e configuração de plataformas e emuladores.
+- Autenticação Steam pelo navegador.
+
 ## [0.1.0-alpha.2](https://github.com/smailin/Stocollection/releases/tag/v0.1.0-alpha.2)
 
 - Novo nome Stocollection, novo ícone e tela de abertura.

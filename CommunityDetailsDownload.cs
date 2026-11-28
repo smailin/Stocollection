@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 
 namespace GameHub;
 
-internal sealed record CommunityGame(string Id, uint? SteamId, string Title);
+internal sealed record CommunityGame(string Id, uint? SteamId, string Title, string Platform);
 internal sealed record CommunityDetailsUpdate(string GameId, StoreProfile Profile);
 
 internal static class CommunityDetailsDownload

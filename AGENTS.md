@@ -92,6 +92,12 @@ Mantenha a data de lançamento na plataforma separada do primeiro lançamento. A
 
 A busca e o botão de filtros ficam acima da lista lateral. A lista acompanha os filtros e a ordenação da grade, ajusta a largura à janela e sincroniza a seleção com os cartões. O mesmo menu de contexto funciona nos jogos das duas visualizações, inclusive nos resultados da busca.
 
+## Versionamento e executável
+
+Atualize a versão em GameHub.csproj e registre no CHANGELOG.md a cada mudança no aplicativo. Durante uma mesma prévia, avance o número após alpha. Para versões estáveis, use PATCH para correções, MINOR para recursos compatíveis e MAJOR para mudanças incompatíveis. Alterações apenas de documentação mantêm a versão do aplicativo.
+
+Ao substituir ou gerar um executável diferente, informe na entrega que ele mudou, qual é a nova versão e o caminho do arquivo.
+
 ## Verificação
 
 Compile com `dotnet build GameHub.csproj` e execute com `dotnet run --project GameHub.csproj`. Se o comando estiver fora do PATH, use o executável em `C:\Program Files\dotnet\dotnet.exe`.

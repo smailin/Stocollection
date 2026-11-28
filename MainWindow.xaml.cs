@@ -24,14 +24,14 @@ public partial class MainWindow : Window
         nameof(CoverImageSize), typeof(Size), typeof(MainWindow), new PropertyMetadata(new Size(132, 198)));
     public static readonly DependencyProperty CoverInformationProperty = DependencyProperty.Register(
         nameof(CoverInformation), typeof(CoverInformation), typeof(MainWindow), new PropertyMetadata(new CoverInformation()));
-    public static readonly DependencyProperty SquareLibraryCoversProperty = DependencyProperty.Register(
-        nameof(SquareLibraryCovers), typeof(bool), typeof(MainWindow));
-
     public Size CoverCardSize => (Size)GetValue(CoverCardSizeProperty);
+    public static readonly DependencyProperty SwitchCoverHeightProperty = DependencyProperty.Register(
+        nameof(SwitchCoverHeight), typeof(double), typeof(MainWindow), new PropertyMetadata(211.0));
+
+    public double SwitchCoverHeight => (double)GetValue(SwitchCoverHeightProperty);
+
     public Size CoverImageSize => (Size)GetValue(CoverImageSizeProperty);
     public CoverInformation CoverInformation => (CoverInformation)GetValue(CoverInformationProperty);
-    public bool SquareLibraryCovers => (bool)GetValue(SquareLibraryCoversProperty);
-
     private Game[] catalog = [];
     private string? catalogError;
     private CancellationTokenSource? detailsDownload;
@@ -177,8 +177,9 @@ public partial class MainWindow : Window
         {
             var previous = installedSteam;
             installedSteam = await installedScan;
+            SetValue(SteamInstallationStateProperty, installedSteam);
             lastInstalledScan = DateTimeOffset.UtcNow;
-            if (InstalledOnly.IsChecked == true &&
+            if ((InstalledOnly.IsChecked == true || viewOptions.Sort == LibrarySort.Installed) &&
                 (previous is null || previous.Games.Count != installedSteam.Games.Count ||
                  previous.Games.Keys.Any(id => !installedSteam.Games.ContainsKey(id))))
                 RefreshLibrary();
@@ -239,12 +240,17 @@ public partial class MainWindow : Window
         }
     }
 
+    public static readonly DependencyProperty SteamInstallationStateProperty = DependencyProperty.Register(
+        nameof(SteamInstallationState), typeof(object), typeof(MainWindow));
+
+    public object? SteamInstallationState => GetValue(SteamInstallationStateProperty);
+
     private bool IsInstalled(Game? game) =>
         SteamLibrary.TryGetAppId(game, out var id) && installedSteam?.Games.ContainsKey(id) == true;
 
     private void PlayLocalClicked(object sender, RoutedEventArgs e)
     {
-        var context = SelectionDetailsPanel.DataContext;
+        var context = (sender as FrameworkElement)?.DataContext as Game ?? SelectionDetailsPanel.DataContext;
         if (context is not Game { CanLaunchLocally: true } game ||
             GameMetadata.Get(game, "Executable") is not { } executable)
             return;
@@ -274,14 +280,24 @@ public partial class MainWindow : Window
         }
     }
 
+    private void CoverLaunchClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: Game game } button)
+            return;
+        if (SteamLibrary.TryGetAppId(game, out _))
+            SteamActionClicked(button, e);
+        else
+            PlayLocalClicked(button, e);
+    }
+
     private async void SteamActionClicked(object sender, RoutedEventArgs e)
     {
-        var context = sender is MenuItem item ? item.DataContext : SelectionDetailsPanel.DataContext;
+        var context = (sender as FrameworkElement)?.DataContext as Game ?? SelectionDetailsPanel.DataContext;
         var game = context as Game;
         if (launchingSteam || !SteamLibrary.TryGetAppId(game, out var id))
             return;
 
-        var install = !ReferenceEquals(sender, SelectionPlaySteamButton);
+        var install = sender is Button { Tag: string action } ? action == "Instalar" : !ReferenceEquals(sender, SelectionPlaySteamButton);
         launchingSteam = true;
         UpdateSelectionSteamActions();
         try
@@ -670,7 +686,6 @@ public partial class MainWindow : Window
     private void ApplyCoverOptions()
     {
         SetValue(CoverInformationProperty, viewOptions.Information ?? new CoverInformation());
-        SetValue(SquareLibraryCoversProperty, viewOptions.SquareCovers);
         LibrarySidebar.Visibility = viewOptions.ShowSidebar ? Visibility.Visible : Visibility.Collapsed;
         UpdateLibrarySidebarWidth();
         CoverScale.Value = viewOptions.CoverSize;
@@ -697,7 +712,9 @@ public partial class MainWindow : Window
         var pictureWidth = itemWidth - horizontalPadding;
         var pictureHeight = Math.Floor(pictureWidth * (viewOptions.SquareCovers ? 1 : 1.5));
         SetValue(CoverImageSizeProperty, new Size(pictureWidth, pictureHeight));
-        SetValue(CoverCardSizeProperty, new Size(itemWidth, pictureHeight + captionAndPadding));
+        var switchCoverHeight = viewOptions.SquareCovers ? pictureHeight : Math.Floor(pictureWidth * 8 / 5);
+        SetValue(SwitchCoverHeightProperty, switchCoverHeight);
+        SetValue(CoverCardSizeProperty, new Size(itemWidth, switchCoverHeight + captionAndPadding));
     }
 
     private void FilterChanged(object sender, RoutedEventArgs e)
@@ -802,8 +819,13 @@ public partial class MainWindow : Window
             (listIds is null || listIds.Contains(game.Id)) &&
             (query.Length == 0 || SearchComparison.IndexOf(game.Title, query,
                 CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0));
-        var matches = (recentRanks is null ? GameCatalog.Order(filtered, viewOptions.Sort) :
-            filtered.OrderBy(game => recentRanks[game.Id])).ToArray();
+        var matches = (viewOptions.Sort switch
+        {
+            LibrarySort.Installed => GameCatalog.Order(filtered, LibrarySort.Title).OrderByDescending(IsInstalled),
+            LibrarySort.Playlists => OrderByPlaylists(filtered),
+            _ when recentRanks is not null => filtered.OrderBy(game => recentRanks[game.Id]),
+            _ => GameCatalog.Order(filtered, viewOptions.Sort)
+        }).ToArray();
 
         Games.ItemsSource = new ObservableCollection<Game>(matches);
         foreach (var game in matches)
@@ -1313,23 +1335,45 @@ public partial class MainWindow : Window
 
     private void CloseEditor(Game game, Game? updated)
     {
-        if (updated is not null && updated != game)
-        {
-            var index = Array.FindIndex(catalog, item => item.Id == game.Id);
-            var current = catalog[index];
-            if (updated.CoverFile == game.CoverFile)
-                updated = updated with { CoverFile = current.CoverFile, CoverOverride = current.CoverOverride };
-            ReplaceGame(index, current, updated);
-            RefreshImportedGame(game.Id);
-            RefreshPlatforms();
-        }
-
         EditorHost.Visibility = Visibility.Collapsed;
         EditorHost.Content = null;
         EditorNavigation.Visibility = Visibility.Collapsed;
         Library.Visibility = Visibility.Visible;
+
+        if (updated is not null && !ReferenceEquals(updated, game))
+        {
+            var index = Array.FindIndex(catalog, item => item.Id == game.Id);
+            if (index >= 0)
+            {
+                try
+                {
+                    catalog[index] = database.ReadGame(game.Id, detailsOptions.Order) ?? updated;
+                }
+                catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or JsonException)
+                {
+                    var current = catalog[index];
+                    catalog[index] = updated.CoverFile == game.CoverFile && updated.CoverOverride == game.CoverOverride
+                        ? updated with { CoverFile = current.CoverFile, CoverOverride = current.CoverOverride }
+                        : updated;
+                }
+            }
+
+            RefreshPlatforms();
+            RefreshLibrary();
+        }
+
+        if (updated is not null)
+        {
+            explicitSelectionDetailsId = null;
+            Games.UnselectAll();
+            SidebarGames.UnselectAll();
+        }
+
         UpdateSelectionDetails();
-        EditDetailsButton.Focus();
+        if (updated is null)
+            EditDetailsButton.Focus();
+        else
+            Games.Focus();
     }
 
     private void FavoriteClicked(object sender, RoutedEventArgs e)

@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Text.Json;
 using System.Collections.ObjectModel;
 using System.Windows;
@@ -27,6 +28,9 @@ public partial class LibraryOptionsWindow : Window
         this.igdb = igdb;
         this.isUpdating = isUpdating;
         InitializeComponent();
+        var assembly = typeof(LibraryOptionsWindow).Assembly;
+        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        AppVersionText.Text = $"Versão {version?.Split('+', 2)[0] ?? assembly.GetName().Version?.ToString()}";
         Closed += (_, _) => connectionTest?.Cancel();
         sources = new(options.Order.Select(provider =>
         {

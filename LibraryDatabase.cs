@@ -14,6 +14,7 @@ internal sealed class LibraryDatabase
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameHub");
 
     internal const string TestedProgress = "Testado";
+    private const int SchemaVersion = 14;
     private const string AutoTestedSetting = "library_auto_tested_steam";
     public static IReadOnlyList<string> ProgressOptions { get; } = ["Quero jogar", TestedProgress, "Jogando", "Zerado"];
 
@@ -28,7 +29,7 @@ internal sealed class LibraryDatabase
             version.Transaction = transaction;
             version.CommandText = "PRAGMA user_version";
             var current = (long)version.ExecuteScalar()!;
-            if (current is < 0 or > 13)
+            if (current is < 0 or > SchemaVersion)
                 throw new InvalidDataException("Versão do banco incompatível.");
 
             if (current < 2)
@@ -159,6 +160,18 @@ internal sealed class LibraryDatabase
                     ALTER TABLE games ADD COLUMN steam_release_metadata TEXT;
                     ALTER TABLE games ADD COLUMN steam_release_checked_at TEXT;
                     PRAGMA user_version = 13;
+                    """;
+                version.ExecuteNonQuery();
+            }
+
+            if (current < SchemaVersion)
+            {
+                version.CommandText = """
+                    UPDATE games SET
+                        igdb_profile = NULLIF(igdb_profile, 'null'),
+                        community_profile = NULLIF(community_profile, 'null')
+                    WHERE lower(platform) IN ('switch 2', 'nintendo switch 2');
+                    PRAGMA user_version = 14;
                     """;
                 version.ExecuteNonQuery();
             }
@@ -391,7 +404,7 @@ internal sealed class LibraryDatabase
         foreach (var file in files)
         {
             var key = EmulatorProfile.GameId(file);
-            var gameTitle = Path.GetFileNameWithoutExtension(file).Trim();
+            var gameTitle = EmulatorProfile.LookupTitle(Path.GetFileNameWithoutExtension(file).Trim());
             if (gameTitle.Length == 0)
                 gameTitle = Path.GetFileName(file);
             id.Value = $"emulator:{key}";
@@ -575,7 +588,7 @@ internal sealed class LibraryDatabase
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT id, title, source, external_id FROM games
+            SELECT id, title, source, external_id, platform FROM games
             WHERE ({column} IS NULL OR ($id IS NOT NULL AND $providesCover AND {LegacyIgdbMetadata})) AND ($id IS NULL OR id = $id)
                 AND ($uncovered = 0 OR {UncoveredProfiles} OR ($id IS NOT NULL AND $providesCover AND {LegacyIgdbMetadata})
                     OR (cover_file IS NULL AND cover_override = 0 AND $providesCover))
@@ -591,7 +604,11 @@ internal sealed class LibraryDatabase
             uint? appId = ReadOptional(reader, 2) == "steam" &&
                 uint.TryParse(ReadOptional(reader, 3), NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
                 id != 0 ? id : null;
-            games.Add(new(reader.GetString(0), appId, reader.GetString(1)));
+            var title = reader.GetString(1);
+            var platform = reader.GetString(4);
+            if (appId is null && (ReadOptional(reader, 2) is "emulator" or "emulation" || EmulatorProfile.IsSwitch2(platform)))
+                title = EmulatorProfile.LookupTitle(title);
+            games.Add(new(reader.GetString(0), appId, title, platform));
         }
 
         return games.ToArray();
@@ -891,9 +908,9 @@ internal sealed class LibraryDatabase
                 is_hidden = CASE WHEN json_type($changes, '$.Hidden') IS NULL THEN is_hidden ELSE $hidden END,
                 metadata_edited = CASE WHEN $overrides <> '{}' OR $coverChanged THEN 1 ELSE metadata_edited END,
                 metadata_overrides = $overrides, modified_at = CURRENT_TIMESTAMP,
-                community_profile = CASE WHEN json_type($changes, '$.Title') IS NOT NULL AND title <> $title AND external_id IS NULL AND community_profile = 'null'
+                community_profile = CASE WHEN (title <> $title OR platform <> $platform) AND (source IS NOT 'steam' OR external_id IS NULL) AND community_profile = 'null'
                     THEN NULL ELSE community_profile END,
-                igdb_profile = CASE WHEN json_type($changes, '$.Title') IS NOT NULL AND title <> $title AND external_id IS NULL AND igdb_profile = 'null'
+                igdb_profile = CASE WHEN (title <> $title OR platform <> $platform) AND (source IS NOT 'steam' OR external_id IS NULL) AND igdb_profile = 'null'
                     THEN NULL ELSE igdb_profile END
             WHERE id = $id
             """;

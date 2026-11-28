@@ -14,7 +14,9 @@ internal enum LibrarySort
     Import,
     ImportAscending,
     Platform,
-    Favorites
+    Favorites,
+    Installed,
+    Playlists
 }
 
 public sealed record CoverInformation(bool Title = true, bool Platform = false, bool Progress = false,
@@ -36,7 +38,9 @@ internal readonly record struct LibraryViewOptions(LibrarySort Sort, double Cove
         [LibrarySort.Import] = "Importação mais recente",
         [LibrarySort.ImportAscending] = "Importação mais antiga",
         [LibrarySort.Platform] = "Plataforma (A–Z)",
-        [LibrarySort.Favorites] = "Favoritos primeiro"
+        [LibrarySort.Favorites] = "Favoritos primeiro",
+        [LibrarySort.Installed] = "Instalados primeiro",
+        [LibrarySort.Playlists] = "Listas de reprodução"
     };
 }
 

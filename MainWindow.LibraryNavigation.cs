@@ -48,6 +48,17 @@ public partial class MainWindow
             $"list:{list.Name}", navigationFilter == $"list:{list.Name}"))).ToArray();
     }
 
+    private IEnumerable<Game> OrderByPlaylists(IEnumerable<Game> games)
+    {
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < libraryNavigation.Lists.Length; index++)
+            foreach (var id in libraryNavigation.Lists[index].GameIds)
+                ranks.TryAdd(id, index);
+
+        return GameCatalog.Order(games, LibrarySort.Title)
+            .OrderBy(game => ranks.GetValueOrDefault(game.Id, int.MaxValue));
+    }
+
     private bool HasLibraryFilters() => PlatformFilters.SelectedItems.Count > 0 || ProgressFilters.SelectedItems.Count > 0 ||
         FavoritesOnly.IsChecked == true || HiddenOnly.IsChecked == true || InstalledOnly.IsChecked == true;
 

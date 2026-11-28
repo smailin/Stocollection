@@ -1,12 +1,24 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace GameHub;
 
 internal sealed record EmulatorProfile(string Name, string Platform, string Executable, string Arguments, string Extensions,
     string? Id = null)
 {
+    internal static bool IsSwitch2(string platform) =>
+        platform.Equals("Switch 2", StringComparison.OrdinalIgnoreCase) ||
+        platform.Equals("Nintendo Switch 2", StringComparison.OrdinalIgnoreCase);
+
+    internal static string LookupTitle(string title)
+    {
+        var clean = Regex.Replace(title, @"(?:\s*\[(?:[0-9a-f]{16}|v\d+|base|nsp|xci)\])+\s*$",
+            "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Trim();
+        return clean.Length == 0 ? title : clean;
+    }
+
     public const string ImagePathToken = "{ImagePath}";
     public override string ToString() => Name;
 

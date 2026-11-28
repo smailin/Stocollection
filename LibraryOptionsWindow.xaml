@@ -17,7 +17,10 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}"
                 BorderThickness="0,0,0,1" Padding="24,16">
-            <TextBlock Text="Configurações" FontSize="24" FontWeight="SemiBold"/>
+            <StackPanel>
+                <TextBlock Text="Configurações" FontSize="24" FontWeight="SemiBold"/>
+                <TextBlock x:Name="AppVersionText" Foreground="{StaticResource AppMuted}" Margin="0,4,0,0"/>
+            </StackPanel>
         </Border>
         <Border DockPanel.Dock="Bottom" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}"
                 BorderThickness="0,1,0,0" Padding="24,12">

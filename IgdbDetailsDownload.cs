@@ -180,12 +180,17 @@ internal sealed class IgdbDetailsDownload
             if (response.RootElement.GetArrayLength() == 500)
                 throw new JsonException("Muitos resultados para confirmação inequívoca por título.");
             var games = response.RootElement.EnumerateArray().Where(game => Text(game, "name") is not null)
-                .GroupBy(game => Text(game, "name")!, StringComparer.OrdinalIgnoreCase)
-                .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First(),
-                    StringComparer.OrdinalIgnoreCase);
+                .ToLookup(game => Text(game, "name")!, StringComparer.OrdinalIgnoreCase);
             foreach (var game in byTitle)
-                if (games.TryGetValue(game.Title, out var data))
-                    profiles[game.Id] = BuildProfile(data);
+            {
+                var matches = games[game.Title];
+                if (EmulatorProfile.IsSwitch2(game.Platform))
+                    matches = matches.Where(data => Items(data, "platforms").Any(platform =>
+                        Text(platform, "name") is { } name && EmulatorProfile.IsSwitch2(name)));
+                var confirmed = matches.Take(2).ToArray();
+                if (confirmed.Length == 1)
+                    profiles[game.Id] = BuildProfile(confirmed[0]);
+            }
         }
 
         return profiles;

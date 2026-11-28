@@ -5,16 +5,16 @@ using System.Windows.Media.Imaging;
 
 namespace GameHub;
 
-public sealed class CoverImageConverter : IMultiValueConverter
+public sealed class CoverImageConverter : IValueConverter
 {
-    public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (values[0] is not string filename || string.IsNullOrWhiteSpace(filename) ||
+        if (value is not string filename || string.IsNullOrWhiteSpace(filename) ||
             filename.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || filename is "." or "..")
             return null;
 
         var image = TryReadImage(Path.Combine(LibraryDatabase.DataDirectory, "covers", filename));
-        return image is not null && Fits(image, values[1] is true ? 1.0 : PortraitAspect) ? image : null;
+        return image is not null && Fits(image) ? image : null;
     }
 
     private const double PortraitAspect = 2.0 / 3.0;
@@ -61,6 +61,23 @@ public sealed class CoverImageConverter : IMultiValueConverter
         image.EndInit();
         image.Freeze();
         return image;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+public sealed class CoverLaunchActionConverter : IMultiValueConverter
+{
+    public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values[0] is not Game game)
+            return null;
+        if (SteamLibrary.TryGetAppId(game, out var appId))
+            return values[1] is SteamLocalScan { Found: true } scan
+                ? scan.Games.ContainsKey(appId) ? "Jogar" : "Instalar"
+                : null;
+        return game.CanLaunchLocally ? "Jogar" : null;
     }
 
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>

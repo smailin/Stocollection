@@ -10,7 +10,7 @@
     <AssemblyTitle>Stocollection</AssemblyTitle>
     <Product>Stocollection</Product>
     <ApplicationIcon>Assets\Stocollection.ico</ApplicationIcon>
-    <Version>0.1.0-alpha.2</Version>
+    <Version>0.1.0-alpha.9</Version>
     <RepositoryUrl>https://github.com/smailin/Stocollection</RepositoryUrl>
   </PropertyGroup>
 
