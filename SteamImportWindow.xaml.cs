@@ -30,8 +30,24 @@ public partial class SteamImportWindow : Window
             RememberCredentials.Visibility = Visibility.Collapsed;
             SteamCredentialHint.Text = "O SteamID64 e a chave serão guardados no seu perfil do Windows.";
         }
-        Loaded += (_, _) => SteamId.Focus();
+        Loaded += (_, _) => SteamSignInButton.Focus();
         Closing += (_, args) => args.Cancel = importing;
+    }
+
+    private void SteamSignInClicked(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SteamSignInWindow { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.SteamId is not { } id)
+            return;
+
+        var previousId = SteamId.Text.Trim();
+        if (previousId.Length > 0 && previousId != id)
+            ApiKey.Clear();
+        SteamId.Text = id;
+        Feedback.Text = ApiKey.Password.Length == 0
+            ? "Conta Steam confirmada. Informe a chave da API para sincronizar a biblioteca."
+            : "Conta Steam confirmada.";
+        (ApiKey.Password.Length == 0 ? (System.Windows.Controls.Control)ApiKey : StartImport).Focus();
     }
 
     private async void ImportClicked(object sender, RoutedEventArgs e)
@@ -59,7 +75,7 @@ public partial class SteamImportWindow : Window
         }
 
         importing = true;
-        StartImport.IsEnabled = CancelImport.IsEnabled = SteamId.IsEnabled = ApiKey.IsEnabled = false;
+        StartImport.IsEnabled = CancelImport.IsEnabled = SteamId.IsEnabled = ApiKey.IsEnabled = SteamSignInButton.IsEnabled = false;
         RememberCredentials.IsEnabled = ForgetCredentials.IsEnabled = false;
         Feedback.Text = "Consultando a biblioteca da Steam…";
         try
@@ -107,7 +123,7 @@ public partial class SteamImportWindow : Window
         finally
         {
             importing = false;
-            StartImport.IsEnabled = CancelImport.IsEnabled = SteamId.IsEnabled = ApiKey.IsEnabled = true;
+            StartImport.IsEnabled = CancelImport.IsEnabled = SteamId.IsEnabled = ApiKey.IsEnabled = SteamSignInButton.IsEnabled = true;
             RememberCredentials.IsEnabled = true;
             ForgetCredentials.IsEnabled = hasSavedCredentials;
         }

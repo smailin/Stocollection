@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 
 namespace GameHub;
@@ -62,7 +62,7 @@ internal static class CoverDownload
                 path = Path.Combine(folder, filename);
                 await File.WriteAllBytesAsync(path, await response.Content.ReadAsByteArrayAsync(token), token);
                 var image = CoverImageConverter.TryReadImage(path);
-                if (image is not null && image.PixelHeight > image.PixelWidth &&
+                if (image is not null && CoverImageConverter.Fits(image) &&
                     database.ReplaceAutoCover(game.Id, null, filename))
                 {
                     saved = true;
@@ -95,5 +95,18 @@ internal static class CoverDownload
 
     private static bool IsLocalCover(string folder, string filename) =>
         filename.Length > 0 && filename.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
-        filename is not ("." or "..") && File.Exists(Path.Combine(folder, filename));
+        filename is not ("." or "..") && IsCompatibleCover(Path.Combine(folder, filename));
+
+    private static bool IsCompatibleCover(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return CoverImageConverter.Fits(stream);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }

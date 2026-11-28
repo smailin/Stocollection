@@ -139,6 +139,33 @@ public partial class MainWindow : Window
         RefreshLibrary();
     }
 
+    private async void ImportEmulatorClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        var importer = new EmulatorImportWindow(database) { Owner = this };
+        importer.ShowDialog();
+        if (importer.AddedCount == 0)
+            return;
+        try
+        {
+            var refreshed = await Task.Run(database.Load);
+            var ids = catalog.Select(game => game.Id).ToHashSet(StringComparer.Ordinal);
+            catalog = catalog.Concat(refreshed.Where(game => ids.Add(game.Id))).ToArray();
+            RefreshPlatforms();
+            RefreshLibrary();
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            MessageBox.Show(this, "Os jogos foram salvos. Reabra o Stocollection para atualizar a biblioteca.", Title);
+        }
+    }
+
+    private void ConfigureEmulatorsClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        new EmulationSettingsWindow(database) { Owner = this }.ShowDialog();
+    }
+
     private async Task<SteamLocalScan> RefreshInstalledSteamAsync()
     {
         if (installedScan is { } running)
@@ -224,9 +251,19 @@ public partial class MainWindow : Window
 
         try
         {
+            var arguments = GameMetadata.Get(game, "Arguments");
+            if (GameMetadata.Get(game, "RomPath") is { } romPath)
+            {
+                if (!File.Exists(romPath))
+                {
+                    MessageBox.Show(this, "O arquivo do jogo não foi encontrado. Atualize seu caminho em Editar detalhes → Execução.", Title);
+                    return;
+                }
+                arguments = EmulatorProfile.LaunchArguments(arguments, romPath);
+            }
             using var process = Process.Start(new ProcessStartInfo(executable)
             {
-                Arguments = GameMetadata.Get(game, "Arguments") ?? "",
+                Arguments = arguments ?? "",
                 WorkingDirectory = Path.GetDirectoryName(executable) ?? "",
                 UseShellExecute = false
             });

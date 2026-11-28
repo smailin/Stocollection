@@ -121,15 +121,17 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <Image x:Name="Cover" Source="{Binding CoverFile, Converter={StaticResource CoverImage}}"
+                    <Image x:Name="Cover" Stretch="UniformToFill"
                            AutomationProperties.Name="Capa do jogo" ToolTip="{Binding CoverCredit}">
+                        <Image.Source>
+                            <MultiBinding Converter="{StaticResource CoverImage}">
+                                <Binding Path="CoverFile"/>
+                                <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ContentControl}"/>
+                            </MultiBinding>
+                        </Image.Source>
                         <Image.Style>
                             <Style TargetType="Image">
-                                <Setter Property="Stretch" Value="Uniform"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}" Value="True">
-                                        <Setter Property="Stretch" Value="UniformToFill"/>
-                                    </DataTrigger>
                                     <Trigger Property="Source" Value="{x:Null}">
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                     </Trigger>
@@ -508,6 +510,10 @@
                                 <Button x:Name="DetectSteamButton" Content="Detectar jogos instalados da Steam" Click="DetectSteamClicked"
                                         Margin="0,0,0,8" Padding="10,7" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}"
                                         BorderBrush="{StaticResource AppOutline}" HorizontalContentAlignment="Left"/>
+                                <Button Content="Importar jogos de emulador" Click="ImportEmulatorClicked"
+                                        Margin="0,0,0,8" HorizontalContentAlignment="Left"/>
+                                <Button Content="Plataformas e emuladores" Click="ConfigureEmulatorsClicked"
+                                        Margin="0,0,0,8" HorizontalContentAlignment="Left"/>
                                 <Button x:Name="UpdateMissingDetails" Content="Atualizar biblioteca" Click="UpdateMissingClicked"
                                         Margin="0,0,0,8" Padding="10,7" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}"
                                         BorderBrush="{StaticResource AppOutline}" HorizontalContentAlignment="Left"/>

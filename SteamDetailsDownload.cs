@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -79,11 +79,11 @@ internal static class SteamDetailsDownload
 
         var image = existing is null ? null :
             CoverImageConverter.TryReadImage(Path.Combine(LibraryDatabase.DataDirectory, "covers", existing));
-        if (image is not null && image.PixelHeight > image.PixelWidth)
+        if (image is not null && CoverImageConverter.Fits(image))
             return null;
 
         return details is null ? null :
-            await SteamStore.DownloadCoverAsync(appId, details.HeaderImage, image is null, token);
+            await SteamStore.DownloadCoverAsync(appId, details.HeaderImage, token);
     }
 
     private static bool IsSteamCover(string filename) =>

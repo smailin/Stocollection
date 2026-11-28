@@ -333,6 +333,84 @@ internal sealed class LibraryDatabase
         return (added, updated);
     }
 
+    public EmulatorProfile[] ReadEmulatorProfiles()
+    {
+        try
+        {
+            return ReadSetting("emulator_profiles") is { } json
+                ? JsonSerializer.Deserialize<EmulatorProfile[]>(json) ?? [] : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    public void SaveEmulatorProfiles(EmulatorProfile[] profiles) =>
+        SaveSetting("emulator_profiles", JsonSerializer.Serialize(profiles));
+
+    public string[] ReadConsolePlatforms()
+    {
+        string[] registered = [];
+        try
+        {
+            if (ReadSetting("console_platforms") is { } json)
+                registered = JsonSerializer.Deserialize<string[]>(json) ?? [];
+        }
+        catch (JsonException)
+        {
+        }
+        return registered.Concat(ReadEmulatorProfiles().Select(profile => profile.Platform))
+            .Where(platform => !string.IsNullOrWhiteSpace(platform))
+            .Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+
+    public void SaveConsolePlatforms(string[] platforms) =>
+        SaveSetting("console_platforms", JsonSerializer.Serialize(platforms));
+
+    public int ImportEmulatedGames(EmulatorProfile profile, IEnumerable<string> files)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO games (id, title, platform, initials, color, description, is_favorite, source, external_id,
+                               metadata_overrides, metadata_edited)
+            VALUES ($id, $title, $platform, $initials, '#254761', '', 0, 'emulator', $external, $metadata, 1)
+            ON CONFLICT(source, external_id) WHERE source IS NOT NULL AND external_id IS NOT NULL DO NOTHING
+            """;
+        command.Parameters.AddWithValue("$platform", profile.Platform);
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        var title = command.Parameters.Add("$title", SqliteType.Text);
+        var initials = command.Parameters.Add("$initials", SqliteType.Text);
+        var external = command.Parameters.Add("$external", SqliteType.Text);
+        var metadata = command.Parameters.Add("$metadata", SqliteType.Text);
+        var added = 0;
+        foreach (var file in files)
+        {
+            var key = EmulatorProfile.GameId(file);
+            var gameTitle = Path.GetFileNameWithoutExtension(file).Trim();
+            if (gameTitle.Length == 0)
+                gameTitle = Path.GetFileName(file);
+            id.Value = $"emulator:{key}";
+            external.Value = key;
+            title.Value = gameTitle;
+            initials.Value = string.Concat(gameTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+                .Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+            metadata.Value = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["Executable"] = profile.Executable,
+                ["Arguments"] = profile.Arguments,
+                ["RomPath"] = file
+            });
+            added += command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return added;
+    }
+
     public int? ReadSteamPlaytime(uint appId) =>
         int.TryParse(ReadSetting($"steam_playtime:{appId.ToString(CultureInfo.InvariantCulture)}"),
             NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) ? minutes : null;

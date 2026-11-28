@@ -1,0 +1,79 @@
+<Window x:Class="GameHub.EmulationSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Plataformas e emuladores" Width="760" Height="650" MinWidth="560" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource AppChrome}"
+        Foreground="{StaticResource AppText}" FontFamily="Segoe UI" FontSize="15">
+    <DockPanel Margin="22">
+        <TextBlock DockPanel.Dock="Top" Text="Plataformas e emuladores" FontSize="24"
+                   FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="Fechar" IsCancel="True" Margin="10,0,0,0"/>
+            <TextBlock x:Name="Feedback" VerticalAlignment="Center" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Padding="15" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
+                        BorderThickness="1" CornerRadius="8" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="Plataformas de console" FontSize="17" FontWeight="SemiBold"/>
+                        <Label Content="Nome da plataforma" Target="{Binding ElementName=PlatformName}" Padding="0,6,0,4"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Cadastrar plataforma" Click="AddPlatform" Margin="8,0,0,0"/>
+                            <TextBox x:Name="PlatformName" MaxLength="80"/>
+                        </DockPanel>
+                        <ItemsControl x:Name="RegisteredPlatforms" Margin="0,8,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource AppSelected}" CornerRadius="4" Padding="7,3" Margin="0,0,5,5">
+                                        <TextBlock Text="{Binding}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Padding="15" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
+                        BorderThickness="1" CornerRadius="8">
+                    <StackPanel>
+                        <TextBlock Text="Emuladores" FontSize="17" FontWeight="SemiBold"/>
+                        <Label Content="Emulador cadastrado" Target="{Binding ElementName=Profiles}" Padding="0,6,0,4"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Novo emulador" Click="NewEmulator" Margin="8,0,0,0"/>
+                            <ComboBox x:Name="Profiles" DisplayMemberPath="Name" SelectionChanged="SelectEmulator"/>
+                        </DockPanel>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,8,0">
+                                <Label Content="Nome do emulador" Target="{Binding ElementName=EmulatorName}" Padding="0,0,0,4"/>
+                                <TextBox x:Name="EmulatorName" MaxLength="80"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                <Label Content="Plataforma" Target="{Binding ElementName=EmulatorPlatform}" Padding="0,0,0,4"/>
+                                <ComboBox x:Name="EmulatorPlatform"/>
+                            </StackPanel>
+                        </Grid>
+                        <Label Content="Executável" Target="{Binding ElementName=Executable}" Padding="0,8,0,4"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Procurar…" Click="ChooseExecutable" Margin="8,0,0,0"/>
+                            <TextBox x:Name="Executable"/>
+                        </DockPanel>
+                        <Label Content="Argumentos padrão" Target="{Binding ElementName=Arguments}" Padding="0,8,0,4"/>
+                        <TextBox x:Name="Arguments" Text="{}{ImagePath}" ToolTip="Use {ImagePath} no lugar do caminho do jogo."/>
+                        <Label Content="Extensões de jogos" Target="{Binding ElementName=Extensions}" Padding="0,8,0,4"/>
+                        <TextBox x:Name="Extensions" ToolTip="Exemplo: iso, chd, cue"/>
+                        <Button Content="Salvar emulador" Click="SaveEmulator" Margin="0,10,0,0"
+                                HorizontalAlignment="Right" Background="{StaticResource AppAccent}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

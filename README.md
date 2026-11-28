@@ -11,6 +11,24 @@ Stocollection é um aplicativo para Windows que organiza sua biblioteca de jogos
 - Importar jogos da conta Steam, detectar instalações locais e abrir jogos compatíveis. A detecção local funciona sem chave de API.
 - Completar metadados pelas fontes configuradas, incluindo Steam, Wikidata e IGDB, com prioridade definida nas configurações.
 
+## Capturas de tela
+
+### Biblioteca
+
+![Biblioteca de jogos em grade com navegação lateral](docs/screenshots/biblioteca.png)
+
+### Detalhes do jogo
+
+![Painel de detalhes com visão geral, capturas e progresso](docs/screenshots/detalhes.png)
+
+### Galeria
+
+![Visualizador de capturas de um jogo](docs/screenshots/galeria.png)
+
+### Configurações
+
+![Configurações de exibição da biblioteca e ordem das fontes](docs/screenshots/configuracoes.png)
+
 ## Executar no Windows
 
 Para abrir sem compilar, baixe o ZIP do Windows x64 em [Releases](https://github.com/smailin/Stocollection/releases), extraia a pasta inteira e execute `Stocollection.exe`.

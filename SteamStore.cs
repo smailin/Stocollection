@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -109,7 +109,7 @@ internal static class SteamStore
         return string.IsNullOrWhiteSpace(text) ? null : WebUtility.HtmlDecode(text);
     }
 
-    public static async Task<byte[]?> DownloadCoverAsync(uint appId, Uri? header, bool allowHeaderFallback,
+    public static async Task<byte[]?> DownloadCoverAsync(uint appId, Uri? header,
         CancellationToken cancellationToken)
     {
         var id = appId.ToString(CultureInfo.InvariantCulture);
@@ -120,8 +120,6 @@ internal static class SteamStore
         if (header is not null)
         {
             candidates.Add(new Uri(header, "library_600x900.jpg"));
-            if (allowHeaderFallback)
-                candidates.Add(header);
         }
 
         foreach (var candidate in candidates.Distinct())
@@ -130,7 +128,12 @@ internal static class SteamStore
             ProviderRateLimitException.Check(response);
 
             if (response.IsSuccessStatusCode && response.Content.Headers.ContentType?.MediaType == "image/jpeg")
-                return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                using var stream = new System.IO.MemoryStream(bytes);
+                if (CoverImageConverter.Fits(stream))
+                    return bytes;
+            }
         }
 
         return null;

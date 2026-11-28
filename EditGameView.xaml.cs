@@ -48,6 +48,8 @@ public partial class EditGameView : UserControl
             var index = 0;
             foreach (var field in group)
             {
+                if (field.Key == "RomPath" && game.Source is not ("emulator" or "emulation"))
+                    continue;
                 var value = GameMetadata.Get(game, field.Key);
                 var choices = field.Key == "Progress" ? LibraryDatabase.ProgressOptions : field.Choices;
                 var multiline = field.Kind is "text" or "urls";
@@ -347,6 +349,8 @@ public partial class EditGameView : UserControl
         if (field.Key == "Executable" && (!Path.IsPathFullyQualified(value) ||
             !Path.GetExtension(value).Equals(".exe", StringComparison.OrdinalIgnoreCase)))
             return "Informe o caminho completo de um executável .exe.";
+        if (field.Key == "RomPath" && !Path.IsPathFullyQualified(value))
+            return "Informe o caminho completo do arquivo do jogo.";
         if (field.Kind is "url" or "urls")
         {
             var urls = value.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

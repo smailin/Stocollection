@@ -41,7 +41,8 @@ internal static class GameMetadata
         new("Favorite", "Favorito", Library, "bool"), new("Progress", "Progresso", Library),
         new("Rating", "Avaliação pessoal (0 a 5)", Library, "rating"),
         new("Hidden", "Ocultar da biblioteca", Library, "bool"),
-        new("Executable", "Caminho do executável", Launch), new("Arguments", "Argumentos", Launch)
+        new("Executable", "Caminho do executável", Launch), new("Arguments", "Argumentos", Launch),
+        new("RomPath", "Arquivo do jogo", Launch)
     ];
 
     private static readonly Regex TestName = new(

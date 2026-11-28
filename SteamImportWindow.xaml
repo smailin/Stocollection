@@ -6,6 +6,10 @@
         Foreground="{StaticResource AppText}" FontFamily="Segoe UI" FontSize="15">
     <StackPanel Margin="24">
         <TextBlock x:Name="SteamDialogHeading" Text="Importar da Steam" FontSize="23" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <Button x:Name="SteamSignInButton" Content="Entrar com a Steam" Click="SteamSignInClicked"
+                HorizontalAlignment="Left" Margin="0,0,0,8" Background="{StaticResource AppAccent}"/>
+        <TextBlock Text="O login preenche o SteamID64. A chave da API é usada para sincronizar os jogos e o progresso."
+                   Foreground="{StaticResource AppMuted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
         <Label Content="SteamID64" Target="{Binding ElementName=SteamId}" Foreground="{StaticResource AppText}" Padding="0,0,0,5"/>
         <TextBox x:Name="SteamId" Padding="8,5" Margin="0,0,0,12" MaxLength="20"/>
         <Label Content="Chave da API Steam" Target="{Binding ElementName=ApiKey}" Foreground="{StaticResource AppText}" Padding="0,0,0,5"/>
