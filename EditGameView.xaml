@@ -1,24 +1,24 @@
-﻿<UserControl x:Class="GameHub.EditGameView"
+<UserControl x:Class="GameHub.EditGameView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="#111B26" Foreground="#F0F5FB" PreviewKeyDown="EditorKeyDown">
+             Background="{StaticResource AppChrome}" Foreground="{StaticResource AppText}" PreviewKeyDown="EditorKeyDown">
     <UserControl.Resources>
         <Style TargetType="Label">
-            <Setter Property="Foreground" Value="#F0F5FB"/>
+            <Setter Property="Foreground" Value="{StaticResource AppText}"/>
             <Setter Property="Padding" Value="0,10,0,4"/>
         </Style>
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="#1A2734"/>
-            <Setter Property="Foreground" Value="#F0F5FB"/>
+            <Setter Property="Background" Value="{StaticResource AppSurface}"/>
+            <Setter Property="Foreground" Value="{StaticResource AppText}"/>
             <Setter Property="CaretBrush" Value="White"/>
-            <Setter Property="BorderBrush" Value="#465B71"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppOutline}"/>
             <Setter Property="Padding" Value="8,5"/>
         </Style>
-        <Style TargetType="Button">
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="Background" Value="#203448"/>
-            <Setter Property="Foreground" Value="#F0F5FB"/>
-            <Setter Property="BorderBrush" Value="#465B71"/>
+            <Setter Property="Background" Value="{StaticResource AppControl}"/>
+            <Setter Property="Foreground" Value="{StaticResource AppText}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppOutline}"/>
         </Style>
     </UserControl.Resources>
     <DockPanel Margin="22,0,22,20" KeyboardNavigation.TabNavigation="Cycle">
@@ -29,7 +29,7 @@
         <DockPanel Margin="0,12,0,0">
             <ListBox x:Name="EditorSections" DockPanel.Dock="Left" Width="188" Margin="0,0,20,0"
                      AutomationProperties.Name="Seções da edição" SelectionChanged="SectionChanged"/>
-            <Border Background="#17222E" BorderBrush="#2A3B4E" BorderThickness="1" CornerRadius="8" Padding="18,10">
+            <Border Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}" BorderThickness="1" CornerRadius="8" Padding="18,10">
                 <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Auto">
                     <ContentControl x:Name="EditorSectionContent" HorizontalContentAlignment="Stretch"/>
                 </ScrollViewer>

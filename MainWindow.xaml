@@ -3,15 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:GameHub"
         xmlns:vwp="clr-namespace:WpfToolkit.Controls;assembly=VirtualizingWrapPanel"
-        Title="GameHub" Width="1280" Height="800" MinWidth="1000" MinHeight="600"
-        WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="#0B121A" Foreground="#F0F5FB"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Stocollection" Width="1280" Height="800" MinWidth="1000" MinHeight="600"
+        WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{StaticResource AppCanvas}" Foreground="{StaticResource AppText}"
         FontFamily="Segoe UI" FontSize="15">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0"/>
+    </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="CoverFieldVisibility"/>
         <local:CoverImageConverter x:Key="CoverImage"/>
         <Style x:Key="GameContextMenu" TargetType="ContextMenu">
-            <Setter Property="Background" Value="#17222E"/>
-            <Setter Property="BorderBrush" Value="#465B71"/>
+            <Setter Property="Background" Value="{StaticResource AppSurface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppOutline}"/>
             <Setter Property="Padding" Value="4"/>
             <Setter Property="MinWidth" Value="190"/>
             <Setter Property="Template">
@@ -26,7 +30,7 @@
             </Setter>
         </Style>
         <Style x:Key="GameContextMenuItem" TargetType="MenuItem">
-            <Setter Property="Foreground" Value="#F0F5FB"/>
+            <Setter Property="Foreground" Value="{StaticResource AppText}"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -44,7 +48,7 @@
                                 <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2"
                                        PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                        IsOpen="{TemplateBinding IsSubmenuOpen}" Focusable="False" AllowsTransparency="True">
-                                    <Border Background="#17222E" BorderBrush="#465B71" BorderThickness="1"
+                                    <Border Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppOutline}" BorderThickness="1"
                                             CornerRadius="6" Padding="4" MinWidth="150">
                                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
                                     </Border>
@@ -53,7 +57,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="MenuSurface" Property="Background" Value="#153654"/>
+                                <Setter TargetName="MenuSurface" Property="Background" Value="{StaticResource AppSelected}"/>
                             </Trigger>
                             <Trigger Property="HasItems" Value="True">
                                 <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible"/>
@@ -133,6 +137,68 @@
                             </Style>
                         </Image.Style>
                     </Image>
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4" CornerRadius="4"
+                            Padding="5,3" ToolTip="{Binding Platform}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource AppSelected}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Platform}" Value="Nintendo Switch">
+                                        <Setter Property="Background" Value="#DA2030"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Platform}" Value="Steam">
+                                        <Setter Property="Background" Value="#1275A5"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Platform}" Value="GOG">
+                                        <Setter Property="Background" Value="#6738A0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid Height="14" MinWidth="14">
+                            <TextBlock Text="{Binding PlatformBadge}" FontSize="10" FontWeight="Bold" Foreground="White"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Platform}" Value="Steam">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Platform}" Value="Nintendo Switch">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Path Stroke="White" StrokeThickness="1.4" Stretch="Uniform"
+                                  Data="M 10,6 A 3,3 0 1 1 16,6 A 3,3 0 1 1 10,6 M 10,7 L 6,10 M 15,8 L 7,13 M 3,12 A 2,2 0 1 1 7,12 A 2,2 0 1 1 3,12 M 0,10 L 3,11">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Platform}" Value="Steam">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <Path Stroke="White" StrokeThickness="1.4" Stretch="Uniform"
+                                  Data="M 6,1 H 4 Q 1,1 1,4 V 10 Q 1,13 4,13 H 6 Z M 9,1 H 11 Q 14,1 14,4 V 10 Q 14,13 11,13 H 9 Z M 3,5 H 4 M 11,9 H 12">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Platform}" Value="Nintendo Switch">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Border>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -151,7 +217,7 @@
                                         <DataTemplate>
                                             <Button Click="OpenStoreLinkClicked" ToolTip="{Binding Title}"
                                                     AutomationProperties.Name="{Binding Title}" Margin="0,0,8,8" Padding="6"
-                                                    Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71">
+                                                    Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}">
                                                 <StackPanel>
                                                     <Image Source="{Binding Thumbnail}" Width="146" Height="82" Stretch="Uniform">
                                                         <Image.Style>
@@ -182,7 +248,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#17222E" BorderBrush="#2A3B4E" BorderThickness="1" CornerRadius="8"
+                            <Border Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}" BorderThickness="1" CornerRadius="8"
                                     Padding="16">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,7"/>
@@ -197,7 +263,7 @@
 
         <Style x:Key="OptionalMetadata" TargetType="TextBlock">
             <Setter Property="Margin" Value="0,5,0,0"/>
-            <Setter Property="Foreground" Value="#B7C8DB"/>
+            <Setter Property="Foreground" Value="{StaticResource AppMuted}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Style.Triggers>
                 <Trigger Property="Text" Value="">
@@ -206,52 +272,75 @@
             </Style.Triggers>
         </Style>
 
-        <Style TargetType="Button">
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="BorderThickness" Value="1"/>
+        <Style x:Key="SelectionGameAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Background" Value="{StaticResource AppAccent}"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AppAccent}"/>
+        </Style>
+        <Style x:Key="LibraryNavigationAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="7,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style x:Key="SelectionSectionLink" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style x:Key="SelectionTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource AppMuted}"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="GroupName" Value="GameSections"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}" CornerRadius="4">
-                            <ContentPresenter x:Name="ButtonLabel" RecognizesAccessKey="True"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabSurface" BorderBrush="Transparent" BorderThickness="0,0,0,3"
+                                Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="{StaticResource AppHighlight}"/>
+                                <Setter Property="Foreground" Value="{StaticResource AppText}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="#2A4964"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="#153654"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#65A9EC"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonSurface" Property="Background" Value="#182531"/>
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#334557"/>
-                                <Setter TargetName="ButtonLabel" Property="TextElement.Foreground" Value="#A2B4C7"/>
+                                <Setter TargetName="TabSurface" Property="Background" Value="{StaticResource AppHover}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <Style x:Key="SelectionGameAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="HorizontalAlignment" Value="Left"/>
-            <Setter Property="Margin" Value="0,8,0,0"/>
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="Background" Value="#1769B4"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#2A70AD"/>
-        </Style>
+        <DataTemplate x:Key="LibraryNavigationRow">
+            <Button Click="LibraryShortcutClicked" Tag="{Binding Key}" AutomationProperties.Name="{Binding Label}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource LibraryNavigationAction}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Active}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource AppSelected}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Count, StringFormat=N0}"
+                               Foreground="{StaticResource AppMuted}" Margin="5,0,0,0"/>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" FontSize="15" Width="25"
+                               Foreground="{StaticResource AppHighlight}"/>
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Button>
+        </DataTemplate>
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#F0F5FB"/>
+            <Setter Property="Foreground" Value="{StaticResource AppText}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
         </Style>
@@ -267,11 +356,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#202D3B"/>
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource AppHover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#153654"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#318EE7"/>
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource AppSelected}"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AppHighlight}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -294,7 +383,7 @@
                                           AutomationProperties.Name="{TemplateBinding Header}" Height="28" FontSize="12">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="FilterSurface" Background="#17222E" BorderBrush="#334557"
+                                        <Border x:Name="FilterSurface" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
                                                 BorderThickness="1" CornerRadius="7" Padding="12,0">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <ContentPresenter/>
@@ -305,10 +394,10 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="FilterSurface" Property="Background" Value="#203448"/>
+                                                <Setter TargetName="FilterSurface" Property="Background" Value="{StaticResource AppControl}"/>
                                             </Trigger>
                                             <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="FilterSurface" Property="Background" Value="#153654"/>
+                                                <Setter TargetName="FilterSurface" Property="Background" Value="{StaticResource AppSelected}"/>
                                                 <Setter TargetName="Chevron" Property="RenderTransform">
                                                     <Setter.Value><RotateTransform Angle="180"/></Setter.Value>
                                                 </Setter>
@@ -319,10 +408,10 @@
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </ToggleButton.Template>
-                                <TextBlock Text="{TemplateBinding Header}" Foreground="#F0F5FB" FontWeight="Medium"/>
+                                <TextBlock Text="{TemplateBinding Header}" Foreground="{StaticResource AppText}" FontWeight="Medium"/>
                             </ToggleButton>
                             <Border x:Name="FilterOptions" Visibility="Collapsed" Margin="0,5,0,0"
-                                    Background="#17222E" BorderBrush="#334557" BorderThickness="1"
+                                    Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}" BorderThickness="1"
                                     CornerRadius="7" Padding="4">
                                 <ContentPresenter/>
                             </Border>
@@ -352,7 +441,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
                         <Grid>
-                            <Border Margin="3,0" Background="#17222E" CornerRadius="5"/>
+                            <Border Margin="3,0" Background="{StaticResource AppSurface}" CornerRadius="5"/>
                             <Track x:Name="PART_Track" IsDirectionReversed="True">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Style="{StaticResource LibraryScrollPage}" Command="ScrollBar.PageUpCommand"/>
@@ -362,14 +451,14 @@
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Border Background="Transparent">
-                                                    <Border x:Name="Grip" Background="#465B71" CornerRadius="5" Margin="3,0"/>
+                                                    <Border x:Name="Grip" Background="{StaticResource AppOutline}" CornerRadius="5" Margin="3,0"/>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter TargetName="Grip" Property="Background" Value="#6485A4"/>
                                                     </Trigger>
                                                     <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="Grip" Property="Background" Value="#318EE7"/>
+                                                        <Setter TargetName="Grip" Property="Background" Value="{StaticResource AppHighlight}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -387,63 +476,68 @@
         </Style>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#111B26" BorderBrush="#293747" BorderThickness="0,0,0,1">
-            <DockPanel Margin="24,12" AutomationProperties.Name="Barra de tarefas">
-                <Button x:Name="OptionsButton" Content="⚙  Configurações" Click="OpenOptionsClicked" IsEnabled="False"
-                        DockPanel.Dock="Right" VerticalAlignment="Top" Height="38" Padding="14,8" Background="#203448" Foreground="#F0F5FB"
-                        BorderBrush="#465B71" AutomationProperties.Name="Configurações"/>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,18,0" Height="38"
-                            Visibility="{Binding Visibility, ElementName=Library}">
-                    <Label Content="Tamanho das capas" Target="{Binding ElementName=CoverScale}" Foreground="#B7C8DB"
-                           Padding="0,0,8,0" VerticalAlignment="Center"/>
-                    <Slider x:Name="CoverScale" Width="112" Minimum="92" Maximum="220" Value="132"
-                            TickFrequency="8" SmallChange="8" LargeChange="24"
-                            AutoToolTipPlacement="TopLeft" ValueChanged="CoverScaleChanged"
-                            VerticalAlignment="Center" AutomationProperties.Name="Tamanho das capas"/>
+        <Border DockPanel.Dock="Top" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="18,6,8,6" AutomationProperties.Name="Barra de tarefas">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Content="−" Width="42" Padding="0" Click="MinimizeApp" ToolTip="Minimizar"
+                            AutomationProperties.Name="Minimizar" Style="{StaticResource SelectionSectionLink}"/>
+                    <Button Content="□" Width="42" Padding="0" Click="ToggleAppMaximized" ToolTip="Maximizar ou restaurar"
+                            AutomationProperties.Name="Maximizar ou restaurar" Style="{StaticResource SelectionSectionLink}"/>
+                    <Button Content="×" Width="42" Padding="0" Click="CloseApp" ToolTip="Fechar"
+                            AutomationProperties.Name="Fechar" Style="{StaticResource SelectionSectionLink}"/>
                 </StackPanel>
-                <TextBlock Text="GameHub" FontSize="24" FontWeight="Bold" Height="38" VerticalAlignment="Top" Padding="0,3,0,0"/>
-                <Border Background="#1769B4" CornerRadius="6" Margin="36,0,0,0" Padding="18,8"
-                        Visibility="{Binding Visibility, ElementName=DetailsView}">
-                    <TextBlock Text="Biblioteca" FontWeight="SemiBold"/>
-                </Border>
-                <Grid Margin="36,0,0,0" VerticalAlignment="Top" Visibility="{Binding Visibility, ElementName=Library}">
+                <StackPanel Orientation="Horizontal" Height="38" VerticalAlignment="Top">
+                    <Image x:Name="HeaderLogo" Source="{StaticResource AppLogo}" Width="35" Height="35"
+                           Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Stocollection" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Grid Margin="36,0,0,0" VerticalAlignment="Top" Visibility="{Binding Visibility, ElementName=Library}"
+                      shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button x:Name="LibraryMenuButton" Content="Biblioteca ▾" Click="OpenLibraryMenu"
-                            Height="38" Padding="18,8" Background="#1769B4" Foreground="#F0F5FB" BorderBrush="#2A70AD"
+                            Height="38" Padding="18,8" Background="{StaticResource AppAccent}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppAccent}"
                             AutomationProperties.Name="Menu da biblioteca" FontWeight="SemiBold"/>
                     <Popup x:Name="LibraryMenu" PlacementTarget="{Binding ElementName=LibraryMenuButton}"
                            Placement="Bottom" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True"
                            Opened="LibraryMenuOpened" Closed="LibraryMenuClosed">
-                        <Border Width="300" Padding="12" Background="#17222E" BorderBrush="#465B71"
+                        <Border Width="300" Padding="12" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppOutline}"
                                 BorderThickness="1" CornerRadius="8" PreviewKeyDown="LibraryMenuKeyDown">
                             <StackPanel KeyboardNavigation.TabNavigation="Cycle">
                                 <Button x:Name="ImportSteamButton" Content="Importar jogos da Steam" Click="ImportSteamClicked"
-                                        Margin="0,0,0,8" Padding="10,7" Background="#203448" Foreground="#F0F5FB"
-                                        BorderBrush="#465B71" HorizontalContentAlignment="Left"/>
+                                        Margin="0,0,0,8" Padding="10,7" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}"
+                                        BorderBrush="{StaticResource AppOutline}" HorizontalContentAlignment="Left"/>
                                 <Button x:Name="DetectSteamButton" Content="Detectar jogos instalados da Steam" Click="DetectSteamClicked"
-                                        Margin="0,0,0,8" Padding="10,7" Background="#203448" Foreground="#F0F5FB"
-                                        BorderBrush="#465B71" HorizontalContentAlignment="Left"/>
+                                        Margin="0,0,0,8" Padding="10,7" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}"
+                                        BorderBrush="{StaticResource AppOutline}" HorizontalContentAlignment="Left"/>
                                 <Button x:Name="UpdateMissingDetails" Content="Atualizar biblioteca" Click="UpdateMissingClicked"
-                                        Margin="0,0,0,8" Padding="10,7" Background="#203448" Foreground="#F0F5FB"
-                                        BorderBrush="#465B71" HorizontalContentAlignment="Left"/>
+                                        Margin="0,0,0,8" Padding="10,7" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}"
+                                        BorderBrush="{StaticResource AppOutline}" HorizontalContentAlignment="Left"/>
                                 <Button Content="Atualizar datas de lançamento" Click="UpdateReleaseDatesClicked"
-                                        Padding="10,7" Background="#203448" Foreground="#F0F5FB"
-                                        BorderBrush="#465B71" HorizontalContentAlignment="Left"/>
+                                        Padding="10,7" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}"
+                                        BorderBrush="{StaticResource AppOutline}" HorizontalContentAlignment="Left"/>
                             </StackPanel>
                         </Border>
                     </Popup>
                 </Grid>
+                <StackPanel Orientation="Horizontal" Margin="8,0,0,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Content="☷  Listas" Click="OpenListsNavigation" Style="{StaticResource SelectionSectionLink}"/>
+                    <Button Content="♡  Progresso" Click="OpenProgressNavigation" Style="{StaticResource SelectionSectionLink}"/>
+                    <Button Content="♧  Integrações" Click="OpenIntegrationsNavigation" Style="{StaticResource SelectionSectionLink}"/>
+                    <Button x:Name="OptionsButton" Content="⚙  Configurações" Click="OpenOptionsClicked" IsEnabled="False"
+                            Style="{StaticResource SelectionSectionLink}" AutomationProperties.Name="Configurações"/>
+                </StackPanel>
+                <Border Background="Transparent"/>
 
             </DockPanel>
         </Border>
         <Border x:Name="SteamDownloadStatus" DockPanel.Dock="Bottom" Visibility="Collapsed"
-                Background="#111B26" BorderBrush="#293747" BorderThickness="0,1,0,0" Padding="22,8">
+                Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}" BorderThickness="0,1,0,0" Padding="22,8">
             <DockPanel>
                 <Button x:Name="StopSteamDownloadButton" DockPanel.Dock="Right" Content="Parar"
                         Click="StopSteamDownloadClicked" Margin="12,0,0,0" Padding="12,4"
-                        Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71"/>
+                        Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}"/>
                 <ProgressBar x:Name="SteamDownloadProgress" DockPanel.Dock="Right" Width="120" Height="6"
                              Margin="12,0,0,0" AutomationProperties.Name="Progresso da atualização de detalhes"/>
-                <TextBlock x:Name="SteamDownloadFeedback" Foreground="#B7C8DB" VerticalAlignment="Center"
+                <TextBlock x:Name="SteamDownloadFeedback" Foreground="{StaticResource AppMuted}" VerticalAlignment="Center"
                            TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>
@@ -452,229 +546,45 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <DockPanel x:Name="GameNavigation" Visibility="Collapsed" Margin="22,20,22,16"
+            <DockPanel x:Name="EditorNavigation" Visibility="Collapsed" Margin="22,20,22,16"
                        LastChildFill="False">
                 <Button x:Name="BackButton" Content="← Voltar" Click="BackClicked" DockPanel.Dock="Left"
-                        Padding="14,8" Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71"/>
+                        Padding="14,8" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}"/>
                 <Button x:Name="SaveButton" Content="Salvar" Click="SaveDetailsClicked" DockPanel.Dock="Left" Margin="8,0,0,0"
-                        IsDefault="True" Visibility="Collapsed" Padding="14,8"
-                        Background="#1769B4" Foreground="#F0F5FB" BorderBrush="#465B71"/>
-                <Button x:Name="UpdateGameDetailsButton" Content="Completar detalhes" Click="UpdateMissingClicked"
-                        Visibility="{Binding Visibility, ElementName=DetailsView}"
-                        DockPanel.Dock="Left" Margin="8,0,0,0" Padding="14,8"
-                        Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71"/>
-                <Grid DockPanel.Dock="Left" Margin="8,0,0,0" Visibility="{Binding Visibility, ElementName=DetailsView}">
-                    <Button x:Name="ManageGameButton" Content="Gerenciar ▾" Click="OpenGameMenuClicked"
-                            Padding="14,8" Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71"
-                            AutomationProperties.Name="Gerenciar jogo"/>
-                    <Popup x:Name="GameManageMenu" PlacementTarget="{Binding ElementName=ManageGameButton}"
-                           Placement="Bottom" VerticalOffset="6" StaysOpen="False" Opened="GameMenuOpened">
-                        <Border Padding="8" Background="#17222E" BorderBrush="#465B71" BorderThickness="1"
-                                PreviewKeyDown="GameMenuKeyDown">
-                            <StackPanel KeyboardNavigation.TabNavigation="Cycle">
-                                <Button x:Name="ToggleHiddenButton" Content="Ocultar jogo" Click="ToggleHiddenClicked"
-                                        Padding="10,6" HorizontalContentAlignment="Left" Background="#203448"
-                                        Foreground="#F0F5FB" BorderBrush="#465B71"/>
-                                <Button x:Name="DeleteGameButton" Content="Excluir jogo" Click="DeleteGameClicked"
-                                        Margin="0,6,0,0" Padding="10,6" HorizontalContentAlignment="Left"
-                                        Background="#402730" Foreground="#FFD1CF" BorderBrush="#744651"/>
-                            </StackPanel>
-                        </Border>
-                    </Popup>
-                </Grid>
-                <WrapPanel Margin="12,0,0,0" Visibility="{Binding Visibility, ElementName=DetailsView}">
-                        <Button x:Name="EditDetailsButton" Content="Editar detalhes" Click="EditDetailsClicked" VerticalAlignment="Center"
-                                Padding="14,8" Margin="0,0,8,0" Background="#203448"
-                                Foreground="#F0F5FB" BorderBrush="#465B71"/>
-                        <Button x:Name="FavoriteButton" Click="FavoriteClicked" Margin="0,0,12,0" VerticalAlignment="Center"
-                            HorizontalAlignment="Left" Padding="14,8"
-                            Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71"/>
-                                    <Button Content="Jogar" Click="PlayLocalClicked" Padding="16,7" Margin="0,0,12,0"
-                                            Background="#1769B4" Foreground="#FFFFFF" BorderBrush="#2A70AD"
-                                            DataContext="{Binding DataContext, ElementName=Details}">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CanLaunchLocally}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                    <DockPanel x:Name="SteamPlayPanel" Visibility="Collapsed" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <Button x:Name="PlaySteamButton" Content="Jogar" Click="SteamActionClicked"
-                                Visibility="Collapsed" Padding="16,7" Background="#1769B4"
-                                Foreground="#FFFFFF" BorderBrush="#2A70AD" Margin="0,0,12,0"/>
-                        <Button x:Name="InstallSteamButton" Content="Instalar" Click="SteamActionClicked"
-                                Visibility="Collapsed" Padding="16,7" Background="#1769B4"
-                                Foreground="#FFFFFF" BorderBrush="#2A70AD" Margin="0,0,12,0"/>
-                        <TextBlock x:Name="SteamInstallStatus" VerticalAlignment="Center" Foreground="#B7C8DB"
-                                   MaxWidth="190" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                    </DockPanel>
-                    <StackPanel x:Name="GameManualSection" Visibility="Collapsed" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <Button x:Name="GameManualButton" Content="Abrir manual (PDF)" Click="OpenManualClicked"
-                                HorizontalAlignment="Left" Padding="14,8"
-                                Background="#203448" Foreground="#F0F5FB" BorderBrush="#465B71"/>
-                        <TextBlock x:Name="GameManualFeedback" Foreground="#B7C8DB" TextWrapping="Wrap"
-                                   AutomationProperties.LiveSetting="Polite"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Label Content="Progresso" Target="{Binding ElementName=ProgressStatus}"
-                               Foreground="#F0F5FB" VerticalAlignment="Center" Padding="0,0,10,0"/>
-                        <ComboBox x:Name="ProgressStatus" AutomationProperties.Name="Progresso"
-                                  SelectionChanged="ProgressChanged"
-                                  MinWidth="155" Padding="8,5"/>
-                    </StackPanel>
-                </WrapPanel>
+                        IsDefault="True" Padding="14,8"
+                        Background="{StaticResource AppAccent}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}"/>
             </DockPanel>
-            <DockPanel x:Name="Library" Grid.Row="1" Margin="22,18" SizeChanged="LibrarySizeChanged">
+            <DockPanel x:Name="Library" Grid.Row="1" Margin="0,0,0,10" SizeChanged="LibrarySizeChanged">
                 <DockPanel.Resources>
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource LibraryScrollBar}"/>
                 </DockPanel.Resources>
-                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                    <DockPanel Margin="0,4,0,0">
-                        <Button x:Name="SortLibraryButton" DockPanel.Dock="Right" Click="OpenSortMenuClicked"
-                                IsEnabled="False" VerticalAlignment="Top" Padding="12,7" Margin="12,0,0,0"
-                                Background="#17222E" BorderBrush="#334557" Foreground="#F0F5FB">
-                            <Button.ContextMenu>
-                                <ContextMenu Placement="Bottom" MinWidth="240" Style="{StaticResource GameContextMenu}"/>
-                            </Button.ContextMenu>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M 0,1 H 12 M 0,6 H 8 M 0,11 H 4" Stroke="#75BDFF" StrokeThickness="1.5"
-                                      Margin="0,0,9,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Ordenar por" Foreground="#B7C8DB" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="SortLibraryLabel" FontWeight="SemiBold" Foreground="#F0F5FB"
-                                           Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                <Path Data="M 0,0 L 4,4 L 8,0" Stroke="#8DABC7" StrokeThickness="1.5"
-                                      Margin="12,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock x:Name="ResultCount" Foreground="#B7C8DB" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="SelectedCount" Foreground="#A8CFF4" VerticalAlignment="Center"
-                                                   Margin="12,0,0,0" Visibility="Collapsed"/>
-                                        <Button x:Name="ClearFilters" Content="Limpar filtros" Click="ClearFiltersClicked"
-                                                Padding="9,4" Margin="12,0,0,0" Background="#17222E"
-                                                Foreground="#A8CFF4" BorderBrush="#334557">
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsEnabled" Value="False">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                        </Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Button.Style>
-                                        </Button>
-                                    </StackPanel>
-                                    <ItemsControl x:Name="ActiveFilters" AutomationProperties.Name="Filtros ativos">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Click="RemoveFilterClicked" AutomationProperties.Name="{Binding RemoveLabel}"
-                                                        Margin="0,7,7,0" Padding="8,4" Background="#203448"
-                                                        Foreground="#F0F5FB" BorderBrush="#465B71">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Label}"/>
-                                                        <TextBlock Text="×" Margin="8,0,0,0"/>
-                                                    </StackPanel>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                    </DockPanel>
-                </StackPanel>
-                <TextBlock x:Name="EmptyState" DockPanel.Dock="Top" Text="Nenhum jogo encontrado."
-                                   Foreground="#B7C8DB" Visibility="Collapsed"/>
-                <Popup x:Name="GamePreview" DockPanel.Dock="Top" Placement="Right" HorizontalOffset="10"
-                       AllowsTransparency="True" IsHitTestVisible="False" Focusable="False" StaysOpen="True">
-                    <Border Width="320" Padding="10" Background="#172635" BorderBrush="#45627E"
-                            BorderThickness="1" CornerRadius="8">
-                        <StackPanel>
-                            <TextBlock x:Name="GamePreviewTitle" Foreground="#F0F5FB" FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
-                            <Image x:Name="GamePreviewImage" Height="168" Stretch="Uniform"/>
-                        </StackPanel>
-                    </Border>
-                </Popup>
-                <Border x:Name="LibrarySidebar" DockPanel.Dock="Left" Width="228" Margin="0,0,16,0"
-                        Background="#111B26" BorderBrush="#293747" BorderThickness="1" CornerRadius="8">
+                <Border x:Name="LibrarySidebar" DockPanel.Dock="Left" Width="250" Margin="0,0,16,0"
+                        Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}" BorderThickness="0,0,1,0">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Margin="8" MaxWidth="400">
-                            <DockPanel>
-                                <Button x:Name="LibraryFiltersButton" DockPanel.Dock="Right" Content="Filtros ▾"
-                                        Click="OpenSidebarFilters" Margin="6,0,0,0" Padding="8,4" FontSize="12"
-                                        Background="#17222E" BorderBrush="#334557"/>
-                                <Border Height="32"
-                                        Background="#17222E" BorderBrush="#334557" BorderThickness="1" CornerRadius="7">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="34"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Path Data="M 9,5 A 4,4 0 1 0 1,5 A 4,4 0 1 0 9,5 M 8,8 L 13,13"
-                                              Stroke="#8DABC7" StrokeThickness="1.5"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="Search" Grid.Column="1" TextChanged="SearchChanged" PreviewKeyDown="SearchKeyDown"
-                                                 Background="Transparent" Foreground="#F0F5FB" CaretBrush="White" BorderThickness="0"
-                                                 Padding="2,0,10,0" VerticalContentAlignment="Center"
-                                                 AutomationProperties.Name="Pesquisar jogos"/>
-                                        <TextBlock Grid.Column="1" Text="Pesquisar jogos" Foreground="#8DABC7"
-                                                   Margin="2,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Text, ElementName=Search}" Value="">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Grid>
-                                </Border>
-                            </DockPanel>
-                            <Popup x:Name="SidebarFiltersPopup" PlacementTarget="{Binding ElementName=LibraryFiltersButton}"
-                                   Placement="Bottom" VerticalOffset="5" AllowsTransparency="True" StaysOpen="False">
-                                <Border Width="232" Padding="8" Background="#111B26" BorderBrush="#334557"
-                                        BorderThickness="1" CornerRadius="8" PreviewKeyDown="SidebarFiltersKeyDown">
-                                    <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
-                                        <StackPanel>
-                                            <Expander x:Name="PlatformMenu" Header="Plataforma" Style="{StaticResource LibraryFilter}">
-                                                <ListBox x:Name="PlatformFilters" SelectionMode="Multiple" MaxHeight="200"
-                                                         AutomationProperties.Name="Plataformas disponíveis" SelectionChanged="FilterChanged"/>
-                                            </Expander>
-                                            <Expander x:Name="ProgressMenu" Header="Progresso" Style="{StaticResource LibraryFilter}">
-                                                <ListBox x:Name="ProgressFilters" SelectionMode="Multiple" MaxHeight="200"
-                                                         AutomationProperties.Name="Status disponíveis" SelectionChanged="FilterChanged"/>
-                                            </Expander>
-                                            <Expander x:Name="FavoriteMenu" Header="Favoritos" Style="{StaticResource LibraryFilter}">
-                                                <CheckBox x:Name="FavoritesOnly" Content="Só favoritos" Foreground="#F0F5FB"
-                                                          Margin="10,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
-                                            </Expander>
-                                            <Expander x:Name="VisibilityMenu" Header="Visibilidade" Style="{StaticResource LibraryFilter}">
-                                                <CheckBox x:Name="HiddenOnly" Content="Só ocultos" Foreground="#F0F5FB"
-                                                          Margin="10,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
-                                            </Expander>
-                                            <Expander Header="Instalação" Style="{StaticResource LibraryFilter}">
-                                                <CheckBox x:Name="InstalledOnly" Content="Só instalados" Foreground="#F0F5FB"
-                                                          Margin="10,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
-                                            </Expander>
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </StackPanel>
+                        <ScrollViewer x:Name="SidebarNavigationScroll" DockPanel.Dock="Top" MaxHeight="485" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,8,0,5">
+                                <TextBlock Text="Biblioteca" Foreground="{StaticResource AppMuted}" Margin="16,4,0,5"/>
+                                <ItemsControl x:Name="LibraryNavigationRows" ItemTemplate="{StaticResource LibraryNavigationRow}"/>
+                                <Border Height="1" Background="{StaticResource AppDivider}" Margin="12,7"/>
+                                <TextBlock Text="Plataformas" Foreground="{StaticResource AppMuted}" Margin="16,2,0,5"/>
+                                <ItemsControl x:Name="PlatformNavigationRows" ItemTemplate="{StaticResource LibraryNavigationRow}"/>
+                                <Button x:Name="TogglePlatformsButton" Click="ToggleAllPlatforms" Style="{StaticResource LibraryNavigationAction}"/>
+                                <Border Height="1" Background="{StaticResource AppDivider}" Margin="12,7"/>
+                                <DockPanel x:Name="ListsHeading" Margin="16,0,8,3">
+                                    <Button x:Name="NewListButton" DockPanel.Dock="Right" Content="+" Padding="5,1"
+                                            Click="NewGameList" ToolTip="Nova lista" AutomationProperties.Name="Nova lista"
+                                            Style="{StaticResource SelectionSectionLink}"/>
+                                    <TextBlock Text="Listas de reprodução" Foreground="{StaticResource AppMuted}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ItemsControl x:Name="ListNavigationRows" ItemTemplate="{StaticResource LibraryNavigationRow}"/>
+                                <Border Height="1" Background="{StaticResource AppDivider}" Margin="12,8"/>
+                                <TextBlock Text="Jogos" Foreground="{StaticResource AppMuted}" Margin="16,0,0,2"/>
+                            </StackPanel>
+                        </ScrollViewer>
                         <ListBox x:Name="SidebarGames" AutomationProperties.Name="Lista lateral de jogos"
                                  ItemsSource="{Binding ItemsSource, ElementName=Games}"
-                                 Background="Transparent" Foreground="#F0F5FB"
+                                 Background="Transparent" Foreground="{StaticResource AppText}"
                                  BorderThickness="0" Padding="4" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  SelectionMode="Extended" IsSynchronizedWithCurrentItem="False"
                                  ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
@@ -695,16 +605,16 @@
                         </ListBox>
                     </DockPanel>
                 </Border>
-                <Border x:Name="SelectionDetailsPanel" DockPanel.Dock="Right" Width="360" Margin="14,0,0,0"
-                        Visibility="Collapsed" Background="#111B26" BorderBrush="#293747" BorderThickness="1"
+                <Border x:Name="SelectionDetailsPanel" DockPanel.Dock="Right" Width="360" Margin="12,0,12,12"
+                        Visibility="Collapsed" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}" BorderThickness="1"
                         CornerRadius="8" AutomationProperties.Name="Detalhes do jogo selecionado">
                     <DockPanel>
-                        <Button DockPanel.Dock="Top" HorizontalAlignment="Right" Content="×" Padding="8,1"
-                                Margin="0,8,8,0" Click="ClearGameSelection" ToolTip="Limpar seleção"
+                        <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="←  Voltar" Padding="10,4"
+                                Margin="12,9,0,8" Click="ClearGameSelection" ToolTip="Limpar seleção"
                                 AutomationProperties.Name="Fechar painel e limpar seleção"/>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer x:Name="SelectionDetailsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="12,0,12,14">
-                                <Border Background="#192A3B" CornerRadius="6">
+                                <Border Background="{StaticResource AppSurface}" CornerRadius="6">
                                     <Grid>
                                         <Border CornerRadius="6">
                                             <Border.Background>
@@ -723,13 +633,14 @@
                                         </Border>
                                         <Grid Margin="12">
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="112"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="92"/>
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel VerticalAlignment="Bottom" Margin="0,0,10,0">
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
                                                 <TextBlock Text="{Binding Platform}" Foreground="#9BC9F3" FontSize="12"/>
-                                                <TextBlock x:Name="SelectedGameTitle" Text="{Binding Title}" FontSize="21"
+                                                <TextBlock x:Name="SelectedGameTitle" Text="{Binding Title}" FontSize="24"
                                                            FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                <WrapPanel>
                                                 <Button x:Name="SelectionPlaySteamButton" Content="Jogar" Click="SteamActionClicked"
                                                         Visibility="Collapsed" Style="{StaticResource SelectionGameAction}"/>
                                                 <Button x:Name="SelectionInstallSteamButton" Content="Instalar" Click="SteamActionClicked"
@@ -746,47 +657,334 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
+                                                <Button x:Name="EditDetailsButton" Content="Editar detalhes" Click="EditDetailsClicked"
+                                                        Margin="6,8,0,0" Padding="10,5"/>
+                                                <Button x:Name="UpdateGameDetailsButton" Content="Completar detalhes" Click="UpdateMissingClicked"
+                                                        Margin="6,8,0,0" Padding="10,5"/>
+                                                <Button x:Name="SelectionFavoriteButton" Content="{Binding FavoriteIcon}"
+                                                        Click="FavoriteClicked" ToolTip="{Binding FavoriteAction}"
+                                                        AutomationProperties.Name="{Binding FavoriteAction}"
+                                                        Margin="6,8,0,0" Padding="9,5"/>
+                                                <Grid Margin="6,8,0,0">
+                                                    <Button x:Name="ManageGameButton" Content="Gerenciar ▾" Click="OpenGameMenuClicked"
+                                                            Padding="10,5" Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}"
+                                                            AutomationProperties.Name="Gerenciar jogo"/>
+                                                    <Popup x:Name="GameManageMenu" PlacementTarget="{Binding ElementName=ManageGameButton}"
+                                                           Placement="Bottom" VerticalOffset="6" StaysOpen="False" Opened="GameMenuOpened">
+                                                        <Border Padding="8" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppOutline}" BorderThickness="1"
+                                                                PreviewKeyDown="GameMenuKeyDown">
+                                                            <StackPanel KeyboardNavigation.TabNavigation="Cycle">
+                                                                <Button x:Name="ToggleHiddenButton" Content="Ocultar jogo" Click="ToggleHiddenClicked"
+                                                                        Padding="10,6" HorizontalContentAlignment="Left" Background="{StaticResource AppControl}"
+                                                                        Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}"/>
+                                                                <Button x:Name="DeleteGameButton" Content="Excluir jogo" Click="DeleteGameClicked"
+                                                                        Margin="0,6,0,0" Padding="10,6" HorizontalContentAlignment="Left"
+                                                                        Background="#402730" Foreground="#FFD1CF" BorderBrush="#744651"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </Popup>
+                                                </Grid>
+                                                </WrapPanel>
                                             </StackPanel>
-                                            <ContentControl Grid.Column="1" Height="138" Content="{Binding}"
+                                            <ContentControl Height="168" Content="{Binding}"
                                                             ContentTemplate="{StaticResource GameCover}"
                                                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                                         </Grid>
                                     </Grid>
                                 </Border>
-                                <StackPanel x:Name="SelectionScreenshotsPanel" Visibility="Collapsed" Margin="0,14,0,0">
-                                    <DockPanel Margin="0,0,0,6">
-                                        <StackPanel x:Name="SelectionScreenshotActions" DockPanel.Dock="Right" Orientation="Horizontal">
-                                            <Button Content="‹" Padding="8,1" Margin="0,0,4,0" Click="PreviousSelectionScreenshot"
-                                                    AutomationProperties.Name="Captura anterior"/>
-                                            <Button Content="›" Padding="8,1" Click="NextSelectionScreenshot"
-                                                    AutomationProperties.Name="Próxima captura"/>
+                                <Border BorderBrush="{StaticResource AppDivider}" BorderThickness="0,0,0,1" Margin="0,4,0,10">
+                                    <WrapPanel>
+                                        <RadioButton x:Name="OverviewTab" Content="Visão geral" Tag="{Binding ElementName=SelectionOverview}"
+                                                     Checked="ShowSelectionSection" Style="{StaticResource SelectionTab}"/>
+                                        <RadioButton Content="Mídia" Tag="{Binding ElementName=SelectionMediaSection}" Checked="ShowSelectionSection"
+                                                Style="{StaticResource SelectionTab}"/>
+                                        <RadioButton Content="Detalhes" Tag="{Binding ElementName=SelectionMetadata}" Checked="ShowSelectionSection"
+                                                     Style="{StaticResource SelectionTab}"/>
+                                        <RadioButton Content="Progresso" Tag="{Binding ElementName=SelectionProgress}" Checked="ShowSelectionSection"
+                                                     Style="{StaticResource SelectionTab}"/>
+                                        <RadioButton Content="Notas" Tag="{Binding ElementName=SelectionNotes}" Checked="ShowSelectionSection"
+                                                     Style="{StaticResource SelectionTab}"/>
+                                    </WrapPanel>
+                                </Border>
+                                <Border x:Name="SelectionOverview" Background="{StaticResource AppSurface}"
+                                        BorderBrush="{StaticResource AppDivider}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="Visão geral" FontSize="17" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Description, TargetNullValue='Descrição indisponível.'}"
+                                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel x:Name="SelectionMediaSection" Margin="0,14,0,0">
+                                    <TextBlock Text="Capturas indisponíveis" Foreground="{StaticResource AppMuted}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Visibility, ElementName=SelectionScreenshotsPanel}" Value="Collapsed">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <StackPanel x:Name="SelectionScreenshotsPanel" Visibility="Collapsed">
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel x:Name="SelectionScreenshotActions" DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="‹" Padding="8,1" Margin="0,0,4,0" Click="PreviousSelectionScreenshot"
+                                                        AutomationProperties.Name="Captura anterior"/>
+                                                <Button Content="›" Padding="8,1" Click="NextSelectionScreenshot"
+                                                        AutomationProperties.Name="Próxima captura"/>
+                                            </StackPanel>
+                                            <TextBlock Text="Capturas de tela" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <Border Background="{StaticResource AppCanvas}" CornerRadius="6">
+                                            <Image x:Name="SelectionScreenshot" Height="170" Stretch="Uniform"
+                                                   AutomationProperties.Name="Captura do jogo selecionado"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel x:Name="SelectionAdditionalMedia" Visibility="Collapsed">
+                                        <ContentControl Content="{Binding ManualMedia}" ContentTemplate="{StaticResource SteamProfileTemplate}"/>
+                                        <ContentControl x:Name="SelectionSourceMedia" ContentTemplate="{StaticResource SteamProfileTemplate}"/>
+                                        <StackPanel x:Name="GameManualSection" Visibility="Collapsed" Margin="0,8,0,0">
+                                            <Button x:Name="GameManualButton" Content="Abrir manual (PDF)" Click="OpenManualClicked"
+                                                    HorizontalAlignment="Left" Padding="14,8"
+                                                    Background="{StaticResource AppControl}" Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}"/>
+                                            <TextBlock x:Name="GameManualFeedback" Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"
+                                                       AutomationProperties.LiveSetting="Polite"/>
                                         </StackPanel>
-                                        <TextBlock Text="Capturas de tela" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                    <Border Background="#0B121A" CornerRadius="6">
-                                        <Image x:Name="SelectionScreenshot" Height="170" Stretch="Uniform"
-                                               AutomationProperties.Name="Captura do jogo selecionado"/>
-                                    </Border>
+                                    </StackPanel>
                                 </StackPanel>
-                                <StackPanel Margin="0,14,0,0">
+                                <Border x:Name="SelectionMetadata" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
+                                        BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                                <StackPanel>
                                     <TextBlock Text="Detalhes" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}" Foreground="#B7C8DB"
+                                    <TextBlock Style="{StaticResource OptionalMetadata}"
+                                               Text="{Binding Platform, StringFormat='Plataforma · {0}'}"/>
+                                    <TextBlock Style="{StaticResource OptionalMetadata}" Foreground="{StaticResource AppMuted}"
                                                Text="{Binding ReleaseDate, StringFormat='Lançamento · {0:dd/MM/yyyy}', TargetNullValue=''}"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}" Foreground="#B7C8DB" TextWrapping="Wrap"
+                                    <TextBlock Style="{StaticResource OptionalMetadata}" Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"
                                                Text="{Binding Developer, StringFormat='Desenvolvedora · {0}', TargetNullValue=''}"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}" Foreground="#B7C8DB" TextWrapping="Wrap"
+                                    <TextBlock Style="{StaticResource OptionalMetadata}"
+                                               Text="{Binding Publisher, StringFormat='Publicadora · {0}', TargetNullValue=''}"/>
+                                    <TextBlock Style="{StaticResource OptionalMetadata}" Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"
                                                Text="{Binding Genres, StringFormat='Gêneros · {0}', TargetNullValue=''}"/>
-                                    <TextBlock Foreground="#B7C8DB"
-                                               Text="{Binding Progress, StringFormat='Progresso · {0}', TargetNullValue='Sem status'}"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}" Text="{Binding Description, TargetNullValue=''}"
+                                    <StackPanel x:Name="SelectionAdditionalDetails" Visibility="Collapsed">
+                                    <TextBlock Style="{StaticResource OptionalMetadata}" Text="{Binding FullDescription, TargetNullValue=''}"
                                                TextWrapping="Wrap" Margin="0,8,0,0"/>
-                                    <Button x:Name="OpenSelectedGameDetails" Content="Abrir detalhes completos" Click="GameClicked"
-                                            HorizontalAlignment="Left" Padding="10,5" Margin="0,12,0,0" Background="#203448"/>
+                                        <ItemsControl x:Name="SelectionSourceDetails" ItemTemplate="{StaticResource SteamProfileTemplate}"/>
+                        <ItemsControl ItemsSource="{Binding FixedDetails}" Margin="0,12,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><local:DetailSectionsPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}" BorderThickness="1"
+                                            CornerRadius="8" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource AppMuted}"/>
+                                            <TextBlock Text="{Binding Text}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                                    </StackPanel>
                                 </StackPanel>
+                                </Border>
+                                <UniformGrid x:Name="SelectionProgress" Columns="2" Margin="0,12,0,0">
+                                    <Border Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
+                                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,4,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Seu progresso" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Progress, TargetNullValue='Sem status'}" Margin="0,5,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource AppMuted}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Progress}" Value="Zerado">
+                                                                <Setter Property="Foreground" Value="#56DE67"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <ComboBox x:Name="SelectionProgressStatus" Margin="0,8,0,0"
+                                                      AutomationProperties.Name="Alterar status" SelectionChanged="SelectionProgressChanged"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
+                                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="4,0,0,0">
+                                        <WrapPanel>
+                                            <StackPanel Margin="0,0,15,6">
+                                                <TextBlock Text="◷  Tempo de jogo" Foreground="{StaticResource AppMuted}"/>
+                                                <TextBlock x:Name="SelectionPlaytime" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="♜  Conquistas" Foreground="{StaticResource AppMuted}"/>
+                                                <TextBlock x:Name="SelectionAchievements" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                                <ProgressBar x:Name="SelectionAchievementProgress" Minimum="0" Maximum="100" Height="5"
+                                                             Margin="0,6,0,0" Foreground="#56DE67" Visibility="Collapsed"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                    </Border>
+                                </UniformGrid>
+                                <Border x:Name="SelectionNotes" Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"
+                                        BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Notas" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding PersonalNotes, TargetNullValue='Sem notas'}" Margin="0,5,0,0"
+                                                   Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
+                        <StackPanel DockPanel.Dock="Top" Margin="10,12,12,10">
+                            <DockPanel MinWidth="200">
+                                <Button x:Name="LibraryFiltersButton" DockPanel.Dock="Right" Content="Filtros ▾"
+                                        Click="OpenSidebarFilters" Margin="6,0,0,0" Padding="8,4" FontSize="12"
+                                        Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}"/>
+                                <Border Height="32"
+                                        Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}" BorderThickness="1" CornerRadius="7">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Path Data="M 9,5 A 4,4 0 1 0 1,5 A 4,4 0 1 0 9,5 M 8,8 L 13,13"
+                                              Stroke="#8DABC7" StrokeThickness="1.5"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="Search" Grid.Column="1" TextChanged="SearchChanged" PreviewKeyDown="SearchKeyDown"
+                                                 Background="Transparent" Foreground="{StaticResource AppText}" CaretBrush="White" BorderThickness="0"
+                                                 Padding="2,0,10,0" VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="Pesquisar jogos"/>
+                                        <TextBlock Grid.Column="1" Text="Pesquisar jogos" Foreground="#8DABC7"
+                                                   Margin="2,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=Search}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </Border>
+                            </DockPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,0,0" Height="26"
+                            Visibility="{Binding Visibility, ElementName=Library}">
+                    <Label Content="Tamanho das capas" Target="{Binding ElementName=CoverScale}" Foreground="{StaticResource AppMuted}"
+                           Padding="0,0,8,0" VerticalAlignment="Center"/>
+                    <Slider x:Name="CoverScale" Width="112" Minimum="92" Maximum="220" Value="132"
+                            TickFrequency="8" SmallChange="8" LargeChange="24"
+                            AutoToolTipPlacement="TopLeft" ValueChanged="CoverScaleChanged"
+                            VerticalAlignment="Center" AutomationProperties.Name="Tamanho das capas"/>
+                </StackPanel>
+
+                            <Popup x:Name="SidebarFiltersPopup" PlacementTarget="{Binding ElementName=LibraryFiltersButton}"
+                                   Placement="Bottom" VerticalOffset="5" AllowsTransparency="True" StaysOpen="False">
+                                <Border Width="232" Padding="8" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}"
+                                        BorderThickness="1" CornerRadius="8" PreviewKeyDown="SidebarFiltersKeyDown">
+                                    <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel>
+                                            <Expander x:Name="PlatformMenu" Header="Plataforma" Style="{StaticResource LibraryFilter}">
+                                                <ListBox x:Name="PlatformFilters" SelectionMode="Multiple" MaxHeight="200"
+                                                         AutomationProperties.Name="Plataformas disponíveis" SelectionChanged="FilterChanged"/>
+                                            </Expander>
+                                            <Expander x:Name="ProgressMenu" Header="Progresso" Style="{StaticResource LibraryFilter}">
+                                                <ListBox x:Name="ProgressFilters" SelectionMode="Multiple" MaxHeight="200"
+                                                         AutomationProperties.Name="Status disponíveis" SelectionChanged="FilterChanged"/>
+                                            </Expander>
+                                            <Expander x:Name="FavoriteMenu" Header="Favoritos" Style="{StaticResource LibraryFilter}">
+                                                <CheckBox x:Name="FavoritesOnly" Content="Só favoritos" Foreground="{StaticResource AppText}"
+                                                          Margin="10,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
+                                            </Expander>
+                                            <Expander x:Name="VisibilityMenu" Header="Visibilidade" Style="{StaticResource LibraryFilter}">
+                                                <CheckBox x:Name="HiddenOnly" Content="Só ocultos" Foreground="{StaticResource AppText}"
+                                                          Margin="10,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
+                                            </Expander>
+                                            <Expander Header="Instalação" Style="{StaticResource LibraryFilter}">
+                                                <CheckBox x:Name="InstalledOnly" Content="Só instalados" Foreground="{StaticResource AppText}"
+                                                          Margin="10,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
+                                            </Expander>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </StackPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="10,0,12,8">
+                    <DockPanel Margin="0,4,0,0">
+                        <Button x:Name="SortLibraryButton" DockPanel.Dock="Right" Click="OpenSortMenuClicked"
+                                IsEnabled="False" VerticalAlignment="Top" Padding="12,7" Margin="12,0,0,0"
+                                Background="{StaticResource AppSurface}" BorderBrush="{StaticResource AppDivider}" Foreground="{StaticResource AppText}">
+                            <Button.ContextMenu>
+                                <ContextMenu Placement="Bottom" MinWidth="240" Style="{StaticResource GameContextMenu}"/>
+                            </Button.ContextMenu>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M 0,1 H 12 M 0,6 H 8 M 0,11 H 4" Stroke="#75BDFF" StrokeThickness="1.5"
+                                      Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SortLibraryLabel" FontWeight="SemiBold" Foreground="{StaticResource AppText}"
+                                           MaxWidth="135" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <Path Data="M 0,0 L 4,4 L 8,0" Stroke="#8DABC7" StrokeThickness="1.5"
+                                      Margin="12,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="ResultCount" Foreground="{StaticResource AppMuted}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="SelectedCount" Foreground="#A8CFF4" VerticalAlignment="Center"
+                                                   Margin="12,0,0,0" Visibility="Collapsed"/>
+                                        <Button x:Name="ClearFilters" Content="Limpar filtros" Click="ClearFiltersClicked"
+                                                Padding="9,4" Margin="12,0,0,0" Background="{StaticResource AppSurface}"
+                                                Foreground="#A8CFF4" BorderBrush="{StaticResource AppDivider}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </StackPanel>
+                                    <ItemsControl x:Name="ActiveFilters" AutomationProperties.Name="Filtros ativos">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Click="RemoveFilterClicked" AutomationProperties.Name="{Binding RemoveLabel}"
+                                                        Margin="0,7,7,0" Padding="8,4" Background="{StaticResource AppControl}"
+                                                        Foreground="{StaticResource AppText}" BorderBrush="{StaticResource AppOutline}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Label}"/>
+                                                        <TextBlock Text="×" Margin="8,0,0,0"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+                <TextBlock x:Name="EmptyState" DockPanel.Dock="Top" Text="Nenhum jogo encontrado."
+                                   Foreground="{StaticResource AppMuted}" Visibility="Collapsed"/>
+                <Popup x:Name="GamePreview" DockPanel.Dock="Top" Placement="Right" HorizontalOffset="10"
+                       AllowsTransparency="True" IsHitTestVisible="False" Focusable="False" StaysOpen="True">
+                    <Border Width="320" Padding="10" Background="#172635" BorderBrush="#45627E"
+                            BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock x:Name="GamePreviewTitle" Foreground="{StaticResource AppText}" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+                            <Image x:Name="GamePreviewImage" Height="168" Stretch="Uniform"/>
+                        </StackPanel>
+                    </Border>
+                </Popup>
                 <ListBox x:Name="Games" AutomationProperties.Name="Jogos da biblioteca" SelectionMode="Extended" IsSynchronizedWithCurrentItem="False"
                          ItemContainerStyle="{StaticResource LibraryGameItem}"
                          SelectionChanged="GameSelectionChanged"
@@ -827,7 +1025,7 @@
                                         <Style x:Key="CoverMetadata" TargetType="TextBlock">
                                             <Setter Property="Height" Value="18"/>
                                             <Setter Property="FontSize" Value="12"/>
-                                            <Setter Property="Foreground" Value="#B7C8DB"/>
+                                            <Setter Property="Foreground" Value="{StaticResource AppMuted}"/>
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                                             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                         </Style>
@@ -849,121 +1047,6 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
-            <ScrollViewer x:Name="DetailsView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <ScrollViewer.Resources>
-                    <Style TargetType="ScrollBar" BasedOn="{StaticResource LibraryScrollBar}"/>
-                </ScrollViewer.Resources>
-                <StackPanel Margin="22,0,22,20">
-                    <StackPanel x:Name="Details">
-                        <Border CornerRadius="10" BorderBrush="#2A3B4E" BorderThickness="1" Padding="18">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#20394D" Offset="0"/>
-                                    <GradientStop Color="#111B26" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="144"/>
-                                    <ColumnDefinition Width="320"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <ContentControl Width="132" Height="198" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                Content="{Binding}" ContentTemplate="{StaticResource GameCover}"
-                                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="0,0,16,0">
-                                    <TextBlock Text="{Binding Platform}" Foreground="#DAE7F5" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding Title}" FontSize="33" FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,6"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}"
-                                               Text="{Binding ReleaseDate, StringFormat='Lançamento · {0:dd/MM/yyyy}', TargetNullValue=''}"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}"
-                                               Text="{Binding Developer, StringFormat='Desenvolvedora · {0}', TargetNullValue=''}"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}"
-                                               Text="{Binding Publisher, StringFormat='Publicadora · {0}', TargetNullValue=''}"/>
-                                    <TextBlock Style="{StaticResource OptionalMetadata}"
-                                               Text="{Binding Genres, StringFormat='Gêneros · {0}', TargetNullValue=''}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Margin="12,0,0,0">
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Description, TargetNullValue=''}" Value="">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <TextBlock Text="Visão geral" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <ContentControl Content="{Binding FullDescription}" HorizontalContentAlignment="Stretch">
-                                        <ContentControl.ContentTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Margin="0,14,0,0">
-                                                    <TextBlock Text="Descrição completa" FontSize="17" FontWeight="SemiBold"
-                                                               Foreground="#D3EAF7" Margin="0,0,0,6"/>
-                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ContentControl.ContentTemplate>
-                                    </ContentControl>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <ItemsControl ItemsSource="{Binding FixedDetails}" Margin="0,12,0,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><local:DetailSectionsPanel/></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#17222E" BorderBrush="#2A3B4E" BorderThickness="1"
-                                            CornerRadius="8" Padding="14">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="#B7C8DB"/>
-                                            <TextBlock Text="{Binding Text}" Margin="0,5,0,0" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <ContentControl Content="{Binding PersonalNotes}" HorizontalContentAlignment="Stretch">
-                            <ContentControl.ContentTemplate>
-                                <DataTemplate>
-                                    <Border Background="#17222E" CornerRadius="8" Margin="0,12,0,0" Padding="14">
-                                        <StackPanel>
-                                            <TextBlock Text="Notas pessoais" FontWeight="SemiBold" Foreground="#B7C8DB"/>
-                                            <TextBlock Text="{Binding}" Margin="0,5,0,0" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ContentControl.ContentTemplate>
-                        </ContentControl>
-                        <ContentControl Content="{Binding ManualMedia}" ContentTemplate="{StaticResource SteamProfileTemplate}"
-                                        HorizontalContentAlignment="Stretch"/>
-                        <StackPanel x:Name="IgdbProfilePanel" Visibility="Collapsed" Margin="0,18,0,0">
-                            <Border Background="#29243E" BorderBrush="#57477D" BorderThickness="1"
-                                    CornerRadius="6" Padding="12,7" HorizontalAlignment="Left">
-                                <TextBlock Text="Detalhes e mídia · IGDB" FontSize="18"
-                                           FontWeight="SemiBold" Foreground="#E2DAFA"/>
-                            </Border>
-                            <ContentControl x:Name="IgdbProfileContent" ContentTemplate="{StaticResource SteamProfileTemplate}"
-                                            HorizontalContentAlignment="Stretch"/>
-                        </StackPanel>
-                        <StackPanel x:Name="CommunityProfilePanel" Visibility="Collapsed" Margin="0,18,0,0">
-                            <Border Background="#122A35" BorderBrush="#285166" BorderThickness="1"
-                                    CornerRadius="6" Padding="12,7" HorizontalAlignment="Left">
-                                <TextBlock Text="Dados da comunidade · Wikidata e Wikipédia" FontSize="18"
-                                           FontWeight="SemiBold" Foreground="#D3EAF7"/>
-                            </Border>
-                            <ContentControl x:Name="CommunityProfileContent" ContentTemplate="{StaticResource SteamProfileTemplate}"
-                                            HorizontalContentAlignment="Stretch"/>
-                        </StackPanel>
-                        <ContentControl x:Name="SteamProfileContent" ContentTemplate="{StaticResource SteamProfileTemplate}"
-                                        HorizontalContentAlignment="Stretch"/>
-                    </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
             <ContentControl x:Name="EditorHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch" AutomationProperties.Name="Editar detalhes"/>
         </Grid>

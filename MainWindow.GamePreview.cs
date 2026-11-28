@@ -64,13 +64,17 @@ public partial class MainWindow
         }
     }
 
-    private string[] ReadPreviewUrls(Game game, string[] order)
+    private string[] ReadPreviewUrls(Game game, string[] order) =>
+        ReadPreviewUrls(game, order, game.Overrides.ContainsKey("Screenshots") ? default : database.ReadProfiles(game.Id));
+
+    private static string[] ReadPreviewUrls(Game game, string[] order,
+        (StoreProfile? Steam, StoreProfile? Community, StoreProfile? Igdb) profiles)
     {
         var local = LocalGameImages.Files(game).Select(file => LocalGameImages.ToUri(game, file).AbsoluteUri);
         if (game.Overrides.ContainsKey("Screenshots"))
             return local.Concat(PreviewUrls(game.ManualMedia)).ToArray();
 
-        var (steam, community, igdb) = database.ReadProfiles(game.Id);
+        var (steam, community, igdb) = profiles;
         var remote = order.Select(source => PreviewUrls(source switch
         {
             "Steam" => steam,

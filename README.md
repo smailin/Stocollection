@@ -1,6 +1,6 @@
-# GameHub
+# Stocollection
 
-GameHub é um aplicativo para Windows que organiza sua biblioteca de jogos. **Stocollection** é o nome do repositório. O aplicativo está em prévia e usa C#, WPF, .NET 8 e SQLite.
+Stocollection é um aplicativo para Windows que organiza sua biblioteca de jogos. O aplicativo está em prévia e usa C#, WPF, .NET 8 e SQLite.
 
 ## O que já funciona
 
@@ -13,6 +13,8 @@ GameHub é um aplicativo para Windows que organiza sua biblioteca de jogos. **St
 
 ## Executar no Windows
 
+Para abrir sem compilar, baixe o ZIP do Windows x64 em [Releases](https://github.com/smailin/Stocollection/releases), extraia a pasta inteira e execute `Stocollection.exe`.
+
 Requer o SDK do .NET 8 com suporte a WPF. O visualizador de mídia online usa o Microsoft Edge WebView2 Runtime.
 
 ```powershell
@@ -20,7 +22,7 @@ dotnet build GameHub.csproj
 dotnet run --project GameHub.csproj
 ```
 
-O catálogo de demonstração é importado na primeira execução. Os dados do usuário ficam em `%LOCALAPPDATA%\GameHub`, com o catálogo em `gamehub.db`, capas em `covers`, imagens adicionadas em `media` e manuais em `manuals`. Quando salvas pelo usuário, as credenciais das integrações ficam no Gerenciador de Credenciais do Windows.
+O executável gerado é `Stocollection.exe`. O catálogo de demonstração é importado na primeira execução. Os dados do usuário ficam em `%LOCALAPPDATA%\GameHub`, com o catálogo em `gamehub.db`, capas em `covers`, imagens adicionadas em `media` e manuais em `manuals`. Quando salvas pelo usuário, as credenciais das integrações ficam no Gerenciador de Credenciais do Windows.
 
 [Mockup aprovado do protótipo](docs/mockup-aprovado.png)
 

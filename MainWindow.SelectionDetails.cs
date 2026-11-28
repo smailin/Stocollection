@@ -1,4 +1,6 @@
 using System.IO;
+using System.ComponentModel;
+using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
@@ -10,9 +12,12 @@ public partial class MainWindow
 {
     private DispatcherOperation? selectionDetailsUpdate;
     private CancellationTokenSource? selectionScreenshotsRequest;
+    private CancellationTokenSource? selectionAchievementsRequest;
     private string[] selectionScreenshotUrls = [];
     private int selectionScreenshotIndex;
     private bool selectionScreenshotsEnabled;
+    private bool pendingStartupSteamAccount;
+    private string? explicitSelectionDetailsId;
 
     private void QueueSelectionDetails()
     {
@@ -23,26 +28,65 @@ public partial class MainWindow
 
     private void UpdateSelectionDetails()
     {
-        var game = viewOptions.ShowSelectionDetails && Library.IsVisible && Games.SelectedItems.Count == 1
-            ? Games.SelectedItem as Game : null;
+        var selected = Games.SelectedItems.Count == 1 ? Games.SelectedItem as Game : null;
+        if (explicitSelectionDetailsId != selected?.Id)
+            explicitSelectionDetailsId = null;
+        var game = Library.IsVisible && (viewOptions.ShowSelectionDetails || explicitSelectionDetailsId is not null)
+            ? selected : null;
         var showScreenshots = game is not null && viewOptions.ShowSelectionScreenshots;
         if (ReferenceEquals(SelectionDetailsPanel.DataContext, game) && selectionScreenshotsEnabled == showScreenshots)
             return;
 
+        var gameChanged = (SelectionDetailsPanel.DataContext as Game)?.Id != game?.Id;
         ResetSelectionScreenshots();
+        SelectionSourceDetails.ItemsSource = null;
+        SelectionSourceMedia.Content = null;
+        manualLookup?.Cancel();
+        GameManualSection.Visibility = Visibility.Collapsed;
         SelectionDetailsPanel.DataContext = game;
         SelectionDetailsPanel.Visibility = game is null ? Visibility.Collapsed : Visibility.Visible;
+        if (gameChanged)
+        {
+            OverviewTab.IsChecked = true;
+            SetSelectionSection(null);
+        }
+        loadingSelectionProgress = true;
+        SelectionProgressStatus.SelectedItem = game?.Progress ?? "Alterar status";
+        loadingSelectionProgress = false;
+        SelectionPlaytime.Text = "Indisponível";
+        SelectionAchievements.Text = "Indisponíveis";
+        SelectionAchievementProgress.Visibility = Visibility.Collapsed;
         UpdateSelectionSteamActions();
         if (SteamLibrary.TryGetAppId(game, out _) && installedScan is null &&
             DateTimeOffset.UtcNow - lastInstalledScan > TimeSpan.FromSeconds(5))
             _ = RefreshInstalledSteamAsync();
         selectionScreenshotsEnabled = showScreenshots;
-        if (showScreenshots && game is not null)
-            _ = LoadSelectionScreenshotsAsync(game);
+        if (game is not null)
+        {
+            FindManual(game);
+            _ = LoadSelectionMediaAsync(game, showScreenshots);
+            _ = UpdateSelectionAchievementsAsync(game);
+        }
     }
 
     private void UpdateSelectionDetailsWidth() =>
-        SelectionDetailsPanel.Width = Math.Clamp(Library.ActualWidth * 0.30, 280, 520);
+        SelectionDetailsPanel.Width = Math.Clamp(Library.ActualWidth * 0.46, 350, 850);
+
+    private void ShowSelectionSection(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FrameworkElement section })
+            SetSelectionSection(section == SelectionOverview ? null : section);
+    }
+
+    private void SetSelectionSection(FrameworkElement? selected)
+    {
+        foreach (var section in new FrameworkElement[]
+                 { SelectionOverview, SelectionMediaSection, SelectionMetadata, SelectionProgress, SelectionNotes })
+            section.Visibility = selected is null || section == selected ? Visibility.Visible : Visibility.Collapsed;
+        SelectionAdditionalDetails.Visibility = selected == SelectionMetadata ? Visibility.Visible : Visibility.Collapsed;
+        SelectionAdditionalMedia.Visibility = selected == SelectionMediaSection ? Visibility.Visible : Visibility.Collapsed;
+        SelectionDetailsScroll.ScrollToTop();
+    }
 
     private void UpdateSelectionSteamActions()
     {
@@ -59,12 +103,31 @@ public partial class MainWindow
     private void ResetSelectionScreenshots()
     {
         selectionScreenshotsRequest?.Cancel();
+        selectionAchievementsRequest?.Cancel();
         selectionScreenshotUrls = [];
         SelectionScreenshot.Source = null;
         SelectionScreenshotsPanel.Visibility = Visibility.Collapsed;
     }
 
-    private async Task LoadSelectionScreenshotsAsync(Game game)
+    private bool loadingSelectionProgress;
+
+    private void SelectionProgressChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (loadingSelectionProgress || SelectionDetailsPanel.DataContext is not Game game ||
+            SelectionProgressStatus.SelectedItem is not string status || !LibraryDatabase.ProgressOptions.Contains(status) ||
+            game.Progress == status)
+            return;
+        if (SaveGameProgress(game, status))
+            RefreshLibrary();
+        else
+        {
+            loadingSelectionProgress = true;
+            SelectionProgressStatus.SelectedItem = game.Progress ?? "Alterar status";
+            loadingSelectionProgress = false;
+        }
+    }
+
+    private async Task LoadSelectionMediaAsync(Game game, bool showScreenshots)
     {
         using var request = new CancellationTokenSource();
         selectionScreenshotsRequest = request;
@@ -73,9 +136,21 @@ public partial class MainWindow
         {
             await Task.Delay(160, token);
             var order = detailsOptions.Order;
-            var urls = await Task.Run(() => ReadPreviewUrls(game, order), token);
+            var data = await Task.Run(() =>
+            {
+                var profiles = database.ReadProfiles(game.Id);
+                var urls = showScreenshots ? ReadPreviewUrls(game, order, profiles) : [];
+                int? minutes = SteamLibrary.TryGetAppId(game, out var appId) ? database.ReadSteamPlaytime(appId) : null;
+                var achievements = profiles.Steam?.Sections.FirstOrDefault(section => section.Title == "Conquistas")?.Text.Split('\n')[0];
+                return (urls, minutes, achievements, profiles);
+            }, token);
             token.ThrowIfCancellationRequested();
-            selectionScreenshotUrls = urls;
+            ShowSelectionProfiles(game, data.profiles);
+            if (data.minutes is int minutes)
+                ShowSelectionPlaytime(minutes);
+            if (data.achievements is { } total && SelectionAchievementProgress.Visibility != Visibility.Visible)
+                SelectionAchievements.Text = total;
+            selectionScreenshotUrls = data.urls;
             selectionScreenshotIndex = -1;
             await ShowSelectionScreenshotAsync(1, token);
         }
@@ -89,6 +164,92 @@ public partial class MainWindow
                 selectionScreenshotsRequest = null;
         }
     }
+
+    private void ShowSelectionProfiles(Game game, (StoreProfile? Steam, StoreProfile? Community, StoreProfile? Igdb) profiles)
+    {
+        var available = new[] { profiles.Steam, profiles.Community, profiles.Igdb }
+            .Select(profile => GameMetadata.ForDisplay(profile, game)).OfType<StoreProfile>().ToArray();
+        SelectionSourceDetails.ItemsSource = available.Where(profile => profile.Sections.Length > 0)
+            .Select(profile => profile with { Media = [] }).ToArray();
+        var media = available.SelectMany(profile => profile.Media).ToArray();
+        SelectionSourceMedia.Content = media.Length > 0 ? new StoreProfile([], media) : null;
+    }
+
+    private async Task UpdateSelectionAchievementsAsync(Game game)
+    {
+        if (!SteamLibrary.TryGetAppId(game, out var appId))
+            return;
+
+        selectionAchievementsRequest?.Cancel();
+        using var request = new CancellationTokenSource();
+        selectionAchievementsRequest = request;
+        var token = request.Token;
+        try
+        {
+            await Task.Delay(250, token);
+            var syncRunning = pendingStartupSteamAccount;
+            var result = await Task.Run(async () =>
+            {
+                if (new WindowsCredentialStore().Read() is not { } saved || !ulong.TryParse(saved.UserName, out var account))
+                    return null;
+                var cached = database.ReadSteamAchievements(account, appId);
+                if (syncRunning || database.ReadProviderRetry(SteamAccountSync.Provider) > DateTimeOffset.UtcNow ||
+                    cached?.CheckedAt.AddMinutes(10) > DateTimeOffset.UtcNow)
+                    return cached;
+                try
+                {
+                    return await SteamAccountSync.RefreshAchievementsAsync(database, account, saved.Secret, appId, token);
+                }
+                catch (ProviderRateLimitException error)
+                {
+                    database.SaveProviderRetry(SteamAccountSync.Provider, error.RetryAt);
+                    return cached;
+                }
+                catch (Exception error) when (error is HttpRequestException || error is OperationCanceledException && !token.IsCancellationRequested)
+                {
+                    return cached;
+                }
+            }, token);
+            token.ThrowIfCancellationRequested();
+            if (result is { Unlocked: int unlocked, Total: int total } && total > 0)
+            {
+                var percent = unlocked * 100.0 / total;
+                SelectionAchievements.Text = $"{percent:0.#}% ({unlocked}/{total})";
+                SelectionAchievementProgress.Value = percent;
+                SelectionAchievementProgress.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception error) when (error is Win32Exception or HttpRequestException or JsonException or IOException
+            or InvalidOperationException or OperationCanceledException or SqliteException or UnauthorizedAccessException)
+        {
+        }
+        finally
+        {
+            if (selectionAchievementsRequest == request)
+                selectionAchievementsRequest = null;
+        }
+    }
+
+    private async Task RefreshSelectedAccountStatsAsync(Game game)
+    {
+        if (!SteamLibrary.TryGetAppId(game, out var appId))
+            return;
+        try
+        {
+            var minutes = await Task.Run(() => database.ReadSteamPlaytime(appId));
+            if (!ReferenceEquals(SelectionDetailsPanel.DataContext, game))
+                return;
+            if (minutes.HasValue)
+                ShowSelectionPlaytime(minutes.Value);
+            await UpdateSelectionAchievementsAsync(game);
+        }
+        catch (SqliteException)
+        {
+        }
+    }
+
+    private void ShowSelectionPlaytime(int minutes) =>
+        SelectionPlaytime.Text = minutes < 60 ? $"{minutes} min" : $"{minutes / 60}h {minutes % 60:00}min";
 
     private async Task ShowSelectionScreenshotAsync(int direction, CancellationToken token)
     {

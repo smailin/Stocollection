@@ -54,6 +54,7 @@ public partial class LibraryOptionsWindow : Window
         ShowLibrarySidebar.IsChecked = view.ShowSidebar;
         ShowSelectionDetails.IsChecked = view.ShowSelectionDetails;
         ShowSelectionScreenshots.IsChecked = view.ShowSelectionScreenshots;
+        MarkTestedFromSteamAchievements.IsChecked = view.MarkTestedFromSteamAchievements;
         var information = view.Information ?? new CoverInformation();
         ShowCoverTitle.IsChecked = information.Title;
         ShowCoverPlatform.IsChecked = information.Platform;
@@ -92,7 +93,8 @@ public partial class LibraryOptionsWindow : Window
             ShowCoverProgress.IsChecked == true, ShowCoverReleaseYear.IsChecked == true, ShowCoverDeveloper.IsChecked == true);
         var view = new LibraryViewOptions(sort, LibraryCoverSize.Value, information,
             LibraryCoverShape.SelectedIndex == 1, ShowLibrarySidebar.IsChecked == true,
-            ShowSelectionDetails.IsChecked == true, ShowSelectionScreenshots.IsChecked == true);
+            ShowSelectionDetails.IsChecked == true, ShowSelectionScreenshots.IsChecked == true,
+            MarkTestedFromSteamAchievements.IsChecked == true);
         try
         {
             database.SaveLibraryOptions(options, view);

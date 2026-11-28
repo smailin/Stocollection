@@ -15,7 +15,7 @@ A referência visual aprovada está em [docs/mockup-aprovado.png](docs/mockup-ap
 - Desenvolva o protótipo para Windows em C# e WPF com .NET 8.
 - Use tema escuro, realces azuis e uma barra superior de filtros. O catálogo usa toda a largura disponível.
 - O catálogo de demonstração permite buscar por título, filtrar por plataforma ou favoritos e abrir um jogo para ver sua visão geral.
-- Os detalhes ocupam toda a área da biblioteca. O botão Voltar restaura a biblioteca com a busca, o filtro e o jogo selecionado.
+- Os detalhes abrem apenas no painel lateral, junto ao catálogo. Fechar o painel preserva a busca e os filtros. O editor continua ocupando toda a área da janela principal.
 - As capas tipográficas e os dados locais são provisórios para validação da interface.
 - Preserve o README.md. Registre aqui as próximas decisões conforme forem validadas.
 

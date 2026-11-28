@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text.Encodings.Web;
@@ -25,7 +25,7 @@ internal static class CommunityDetailsDownload
 
     static CommunityDetailsDownload()
     {
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("GameHub/0.1 (Windows game library; Wikimedia metadata)");
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd("Stocollection/0.1 (Windows game library; Wikimedia metadata)");
     }
 
     public static async Task<ProviderResult> RunAsync(LibraryDatabase database, string? gameId, bool onlyUncovered,

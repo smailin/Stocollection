@@ -13,7 +13,9 @@ internal sealed class LibraryDatabase
         Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameHub");
 
-    public static IReadOnlyList<string> ProgressOptions { get; } = ["Quero jogar", "Jogando", "Zerado"];
+    internal const string TestedProgress = "Testado";
+    private const string AutoTestedSetting = "library_auto_tested_steam";
+    public static IReadOnlyList<string> ProgressOptions { get; } = ["Quero jogar", TestedProgress, "Jogando", "Zerado"];
 
     public Game[] Load()
     {
@@ -299,6 +301,7 @@ internal sealed class LibraryDatabase
         var updateTitle = update.Parameters.Add("$title", SqliteType.Text);
         var updateInitials = update.Parameters.Add("$initials", SqliteType.Text);
         var updateAppId = update.Parameters.Add("$appid", SqliteType.Text);
+        using var savePlaytime = CreateSteamPlaytimeCommand(connection, transaction);
 
         var added = 0;
         var updated = 0;
@@ -324,9 +327,106 @@ internal sealed class LibraryDatabase
                 updateAppId.Value = externalId;
                 updated += update.ExecuteNonQuery();
             }
+            StoreSteamPlaytime(savePlaytime, game);
         }
         transaction.Commit();
         return (added, updated);
+    }
+
+    public int? ReadSteamPlaytime(uint appId) =>
+        int.TryParse(ReadSetting($"steam_playtime:{appId.ToString(CultureInfo.InvariantCulture)}"),
+            NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) ? minutes : null;
+
+    public void SaveSteamPlaytimes(IEnumerable<SteamGame> games, CancellationToken token)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = CreateSteamPlaytimeCommand(connection, transaction);
+        foreach (var game in games)
+        {
+            token.ThrowIfCancellationRequested();
+            StoreSteamPlaytime(command, game);
+        }
+        transaction.Commit();
+    }
+
+    private static SqliteCommand CreateSteamPlaytimeCommand(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO app_settings (key, value) VALUES ($key, $minutes)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        command.Parameters.Add("$key", SqliteType.Text);
+        command.Parameters.Add("$minutes", SqliteType.Integer);
+        return command;
+    }
+
+    private static void StoreSteamPlaytime(SqliteCommand command, SteamGame game)
+    {
+        if (game.PlaytimeMinutes is not int minutes)
+            return;
+        command.Parameters["$key"].Value = $"steam_playtime:{game.AppId.ToString(CultureInfo.InvariantCulture)}";
+        command.Parameters["$minutes"].Value = minutes;
+        command.ExecuteNonQuery();
+    }
+
+    private static string SteamAchievementsPrefix(ulong account) =>
+        $"steam_achievements:{account.ToString(CultureInfo.InvariantCulture)}:";
+
+    public SteamAchievementCheck? ReadSteamAchievements(ulong account, uint appId) =>
+        ReadSetting(SteamAchievementsPrefix(account) + appId.ToString(CultureInfo.InvariantCulture)) is { } json
+            ? JsonSerializer.Deserialize<SteamAchievementCheck>(json) : null;
+
+    public IReadOnlyDictionary<uint, SteamAchievementCheck> ReadSteamAchievementChecks(ulong account)
+    {
+        var prefix = SteamAchievementsPrefix(account);
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT key, value FROM app_settings WHERE key GLOB $prefix";
+        command.Parameters.AddWithValue("$prefix", prefix + "*");
+        using var reader = command.ExecuteReader();
+        var result = new Dictionary<uint, SteamAchievementCheck>();
+        while (reader.Read())
+        {
+            if (uint.TryParse(reader.GetString(0).AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var appId) &&
+                JsonSerializer.Deserialize<SteamAchievementCheck>(reader.GetString(1)) is { } check)
+                result[appId] = check;
+        }
+        return result;
+    }
+
+    public void SaveSteamAchievements(ulong account, uint appId, SteamAchievementCheck value) =>
+        SaveSetting(SteamAchievementsPrefix(account) + appId.ToString(CultureInfo.InvariantCulture), JsonSerializer.Serialize(value));
+
+    public string[] MarkTestedFromSteamAchievements(ulong account)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE games SET progress = $tested
+            WHERE source = 'steam' AND external_id IS NOT NULL AND COALESCE(progress, '') = ''
+                AND EXISTS (SELECT 1 FROM app_settings WHERE key = $setting AND value = 'enabled')
+                AND EXISTS (
+                    SELECT 1 FROM app_settings WHERE key = $prefix || games.external_id
+                        AND CASE WHEN json_valid(value) THEN
+                            CASE WHEN json_type(value, '$.Unlocked') = 'integer' THEN json_extract(value, '$.Unlocked') ELSE 0 END
+                            ELSE 0 END >= 1
+                )
+            RETURNING id
+            """;
+        command.Parameters.AddWithValue("$tested", TestedProgress);
+        command.Parameters.AddWithValue("$setting", AutoTestedSetting);
+        command.Parameters.AddWithValue("$prefix", SteamAchievementsPrefix(account));
+        using var reader = command.ExecuteReader();
+        var updated = new List<string>();
+        while (reader.Read())
+            updated.Add(reader.GetString(0));
+        return updated.ToArray();
     }
 
     public (string Id, uint AppId, string? CoverFile, bool CanDownloadCover)[] SteamStoreCandidates(string? gameId, bool onlyUncovered = false)
@@ -496,7 +596,7 @@ internal sealed class LibraryDatabase
         }
         return new(sort, size, information, ReadSetting("library_cover_shape") == "square",
             ReadSetting("library_sidebar") != "hidden", ReadSetting("library_selection_details") != "hidden",
-            ReadSetting("library_selection_screenshots") != "hidden");
+            ReadSetting("library_selection_screenshots") != "hidden", ReadSetting(AutoTestedSetting) == "enabled");
     }
 
     public void SaveCoverSize(double size) =>
@@ -514,7 +614,8 @@ internal sealed class LibraryDatabase
             INSERT INTO app_settings (key, value) VALUES
                 ('details_options', $details), ('library_sort', $sort), ('library_cover_size', $size),
                 ('library_cover_information', $information), ('library_cover_shape', $shape), ('library_sidebar', $sidebar),
-                ('library_selection_details', $selectionDetails), ('library_selection_screenshots', $selectionScreenshots)
+                ('library_selection_details', $selectionDetails), ('library_selection_screenshots', $selectionScreenshots),
+                ($autoTestedSetting, $autoTested)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
             """;
         command.Parameters.AddWithValue("$details", JsonSerializer.Serialize(details));
@@ -525,6 +626,8 @@ internal sealed class LibraryDatabase
         command.Parameters.AddWithValue("$sidebar", view.ShowSidebar ? "visible" : "hidden");
         command.Parameters.AddWithValue("$selectionDetails", view.ShowSelectionDetails ? "visible" : "hidden");
         command.Parameters.AddWithValue("$selectionScreenshots", view.ShowSelectionScreenshots ? "visible" : "hidden");
+        command.Parameters.AddWithValue("$autoTestedSetting", AutoTestedSetting);
+        command.Parameters.AddWithValue("$autoTested", view.MarkTestedFromSteamAchievements ? "enabled" : "disabled");
         command.ExecuteNonQuery();
     }
 
@@ -534,6 +637,22 @@ internal sealed class LibraryDatabase
 
     public void SaveProviderRetry(string provider, DateTimeOffset retryAt) =>
         SaveSetting($"provider_retry_{provider}", retryAt.ToString("O", CultureInfo.InvariantCulture));
+
+    public LibraryNavigationState ReadLibraryNavigation()
+    {
+        try
+        {
+            if (ReadSetting("library_navigation") is { } json)
+                return JsonSerializer.Deserialize<LibraryNavigationState>(json) ?? LibraryNavigationState.Empty;
+        }
+        catch (JsonException)
+        {
+        }
+        return LibraryNavigationState.Empty;
+    }
+
+    public void SaveLibraryNavigation(LibraryNavigationState state) =>
+        SaveSetting("library_navigation", JsonSerializer.Serialize(state));
 
     private string? ReadSetting(string key)
     {

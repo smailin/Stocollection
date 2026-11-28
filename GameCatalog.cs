@@ -21,7 +21,8 @@ public sealed record CoverInformation(bool Title = true, bool Platform = false, 
     bool ReleaseYear = false, bool Developer = false);
 
 internal readonly record struct LibraryViewOptions(LibrarySort Sort, double CoverSize, CoverInformation? Information = null,
-    bool SquareCovers = false, bool ShowSidebar = true, bool ShowSelectionDetails = true, bool ShowSelectionScreenshots = true)
+    bool SquareCovers = false, bool ShowSidebar = true, bool ShowSelectionDetails = true, bool ShowSelectionScreenshots = true,
+    bool MarkTestedFromSteamAchievements = false)
 {
     public const double MinimumCoverSize = 92;
     public const double MaximumCoverSize = 220;
@@ -119,6 +120,14 @@ internal sealed record Game(string Id, string Title, string Platform, string Ini
             : GameMetadata.Get(this, field.Key) ?? ""))
         .Where(section => section.Text.Length != 0);
     public string? CoverCredit => CoverFile?.StartsWith("igdb-", StringComparison.Ordinal) == true ? "Capa · IGDB" : null;
+    public string PlatformBadge => Platform switch
+    {
+        "Steam" => "◉",
+        "Nintendo Switch" => "▥",
+        "GOG" => "GOG",
+        _ when Platform.StartsWith("PlayStation", StringComparison.OrdinalIgnoreCase) => "PS",
+        _ => "▦"
+    };
     public DateOnly? ReleaseDate { get; init; }
     public string? Developer { get; init; }
     public string? Publisher { get; init; }

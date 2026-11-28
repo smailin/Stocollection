@@ -1,23 +1,23 @@
-﻿<Window x:Class="GameHub.IgdbSetupWindow"
+<Window x:Class="GameHub.IgdbSetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Configurar IGDB" Width="490" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#111B26"
-        Foreground="#F0F5FB" FontFamily="Segoe UI" FontSize="15">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource AppChrome}"
+        Foreground="{StaticResource AppText}" FontFamily="Segoe UI" FontSize="15">
     <StackPanel Margin="24">
         <TextBlock Text="Configurar IGDB" FontSize="23" FontWeight="SemiBold" Margin="0,0,0,10"/>
         <TextBlock Text="Use as credenciais de um aplicativo registrado no Console de Desenvolvedores da Twitch. Elas serão guardadas no seu perfil do Windows."
-                   Foreground="#B7C8DB" TextWrapping="Wrap" Margin="0,0,0,12"/>
-        <Label Content="Client ID" Target="{Binding ElementName=ClientId}" Padding="0,0,0,4" Foreground="#F0F5FB"/>
+                   Foreground="{StaticResource AppMuted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <Label Content="Client ID" Target="{Binding ElementName=ClientId}" Padding="0,0,0,4" Foreground="{StaticResource AppText}"/>
         <TextBox x:Name="ClientId" Padding="8,5" MaxLength="100" Margin="0,0,0,10"/>
-        <Label Content="Client Secret" Target="{Binding ElementName=ClientSecret}" Padding="0,0,0,4" Foreground="#F0F5FB"/>
+        <Label Content="Client Secret" Target="{Binding ElementName=ClientSecret}" Padding="0,0,0,4" Foreground="{StaticResource AppText}"/>
         <PasswordBox x:Name="ClientSecret" Padding="8,5" MaxLength="150"/>
-        <TextBlock x:Name="Feedback" Foreground="#B7C8DB" Margin="0,10,0,0" TextWrapping="Wrap"
+        <TextBlock x:Name="Feedback" Foreground="{StaticResource AppMuted}" Margin="0,10,0,0" TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite"/>
         <DockPanel LastChildFill="False" Margin="0,12,0,0">
             <Button x:Name="RemoveButton" Content="Remover credenciais" Click="RemoveClicked" DockPanel.Dock="Left" Padding="10,5"/>
             <Button x:Name="SaveButton" Content="Salvar no Windows" Click="SaveClicked" IsDefault="True"
-                    DockPanel.Dock="Right" Padding="10,5" Background="#1769B4" Foreground="#F0F5FB"/>
+                    DockPanel.Dock="Right" Padding="10,5" Background="{StaticResource AppAccent}" Foreground="{StaticResource AppText}"/>
             <Button Content="Fechar" IsCancel="True" DockPanel.Dock="Right" Margin="0,0,8,0" Padding="10,5"/>
         </DockPanel>
     </StackPanel>

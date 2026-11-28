@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -72,7 +72,7 @@ public partial class SteamImportWindow : Window
                 return;
             }
 
-            Feedback.Text = "Salvando no GameHub…";
+            Feedback.Text = "Salvando no Stocollection…";
             var result = await Task.Run(() =>
             {
                 var changes = database.ImportSteam(games);
@@ -88,9 +88,13 @@ public partial class SteamImportWindow : Window
         {
             Feedback.Text = error.Message;
         }
+        catch (ProviderRateLimitException error)
+        {
+            Feedback.Text = $"A Steam limitou as consultas. Tente novamente após {error.RetryAt.ToLocalTime():dd/MM HH:mm}.";
+        }
         catch (JsonException)
         {
-            Feedback.Text = "A Steam retornou uma lista que o GameHub não conseguiu ler.";
+            Feedback.Text = "A Steam retornou uma lista que o Stocollection não conseguiu ler.";
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
         {

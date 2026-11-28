@@ -6,11 +6,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>0.1.0-alpha.1</Version>
+    <AssemblyName>Stocollection</AssemblyName>
+    <AssemblyTitle>Stocollection</AssemblyTitle>
+    <Product>Stocollection</Product>
+    <ApplicationIcon>Assets\Stocollection.ico</ApplicationIcon>
+    <Version>0.1.0-alpha.2</Version>
     <RepositoryUrl>https://github.com/smailin/Stocollection</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\Stocollection.png" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3856.49" />
     <PackageReference Include="VirtualizingWrapPanel" Version="2.5.4" />
