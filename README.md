@@ -31,6 +31,7 @@ O executável gerado é `Stocollection.exe`. O catálogo de demonstração é im
 A versão do aplicativo está em `GameHub.csproj`. O projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/) com tags Git no formato `vMAJOR.MINOR.PATCH` e sufixos como `-alpha.1` para prévias. Durante o desenvolvimento inicial, a série `0.x` identifica versões em evolução. A versão do esquema SQLite é controlada pelas migrações do aplicativo.
 
 Para preparar uma versão, atualize `Version` no projeto e registre as mudanças no [histórico](CHANGELOG.md). Compile no Windows, crie uma tag que corresponda à versão e publique as notas em [Releases](https://github.com/smailin/Stocollection/releases). Marque prévias como pré-lançamento.
+Este projeto usa ferramentas de inteligencia artificial no processo de desenvolvimento.
 
 ## Desenvolvimento
 
