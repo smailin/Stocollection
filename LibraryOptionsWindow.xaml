@@ -1,0 +1,165 @@
+﻿<Window x:Class="GameHub.LibraryOptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configurações do GameHub" Width="760" Height="700" MinWidth="530" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#0B121A"
+        Foreground="#F0F5FB" FontFamily="Segoe UI" FontSize="15">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#203448"/>
+            <Setter Property="Foreground" Value="#F0F5FB"/>
+            <Setter Property="BorderBrush" Value="#465B71"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#2A4964"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#65A9EC"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SettingsSection" TargetType="Border">
+            <Setter Property="Background" Value="#111B26"/>
+            <Setter Property="BorderBrush" Value="#293747"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#111B26" BorderBrush="#293747"
+                BorderThickness="0,0,0,1" Padding="24,16">
+            <TextBlock Text="Configurações" FontSize="24" FontWeight="SemiBold"/>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="#111B26" BorderBrush="#293747"
+                BorderThickness="0,1,0,0" Padding="24,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="← Voltar" IsCancel="True" Padding="14,7" Margin="0,0,8,0"/>
+                <Button x:Name="OptionsSaveButton" Content="Salvar" Click="SaveClicked" IsDefault="True"
+                        Padding="14,7" Background="#1769B4"/>
+            </StackPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="24,18,14,4">
+            <StackPanel Margin="0,0,10,0">
+                <Border Style="{StaticResource SettingsSection}">
+                    <StackPanel>
+                        <TextBlock Text="Biblioteca" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <Label Content="Ordenação padrão" Target="{Binding ElementName=LibrarySortOrder}" Padding="0,0,0,6"/>
+                                <ComboBox x:Name="LibrarySortOrder" Width="225" Padding="8,5"
+                                          DisplayMemberPath="Value" SelectedValuePath="Key"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,8">
+                                <Label Content="Tamanho das capas" Target="{Binding ElementName=LibraryCoverSize}" Padding="0,0,0,6"/>
+                                <Slider x:Name="LibraryCoverSize" Width="180" HorizontalAlignment="Left"
+                                        TickFrequency="8" SmallChange="8" LargeChange="24" AutoToolTipPlacement="TopLeft"/>
+                            </StackPanel>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <Label Content="Formato das capas" Target="{Binding ElementName=LibraryCoverShape}" Padding="0,0,0,6"/>
+                                <ComboBox x:Name="LibraryCoverShape" Width="225" Padding="8,5">
+                                    <ComboBoxItem Content="Retangular (2:3)"/>
+                                    <ComboBoxItem Content="Quadrado (1:1)"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <CheckBox x:Name="ShowLibrarySidebar" Content="Mostrar lista lateral de jogos"
+                                      Foreground="#F0F5FB" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <TextBlock Text="Informações junto à capa" FontWeight="SemiBold" Margin="0,8,0,6"/>
+                        <WrapPanel>
+                            <WrapPanel.Resources>
+                                <Style TargetType="CheckBox">
+                                    <Setter Property="Foreground" Value="#F0F5FB"/>
+                                    <Setter Property="Margin" Value="0,0,16,8"/>
+                                </Style>
+                            </WrapPanel.Resources>
+                            <CheckBox x:Name="ShowCoverTitle" Content="Nome do jogo"/>
+                            <CheckBox x:Name="ShowCoverPlatform" Content="Plataforma"/>
+                            <CheckBox x:Name="ShowCoverProgress" Content="Progresso"/>
+                            <CheckBox x:Name="ShowCoverReleaseYear" Content="Ano de lançamento"/>
+                            <CheckBox x:Name="ShowCoverDeveloper" Content="Desenvolvedora"/>
+                        </WrapPanel>
+                        <TextBlock Text="Painel de detalhes" FontWeight="SemiBold" Margin="0,8,0,6"/>
+                        <CheckBox x:Name="ShowSelectionDetails" Content="Mostrar detalhes ao selecionar um jogo"
+                                  Foreground="#F0F5FB" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="ShowSelectionScreenshots" Content="Mostrar capturas de tela no painel"
+                                  IsEnabled="{Binding IsChecked, ElementName=ShowSelectionDetails}"
+                                  Foreground="#F0F5FB" Margin="0,0,0,4"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource SettingsSection}">
+                    <StackPanel>
+                <TextBlock Text="Fontes de detalhes" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                <TextBlock Text="A primeira fonte é a preferida. Use Subir e Descer para mudar a ordem."
+                           Foreground="#B7C8DB" TextWrapping="Wrap"/>
+                <DockPanel Margin="0,8,0,8">
+                    <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
+                        <Button x:Name="MoveSourceUp" Content="Subir" Click="MoveUpClicked" Padding="12,4"/>
+                        <Button x:Name="MoveSourceDown" Content="Descer" Click="MoveDownClicked" Padding="12,4" Margin="0,6,0,0"/>
+                    </StackPanel>
+                    <ListBox x:Name="SourceOrder" SelectionChanged="OrderSelectionChanged"
+                             Background="#1A2734" Foreground="#F0F5FB" BorderBrush="#465B71"
+                             AutomationProperties.Name="Ordem das fontes">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Margin="8,4">
+                                    <Run Text="{Binding Name, Mode=OneWay}"/>
+                                    <Run Text="{Binding Status, Mode=OneWay}" Foreground="#B7C8DB"/>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <CheckBox x:Name="UseFallback" Content="Usar a próxima fonte para os jogos ainda sem detalhes"
+                          Foreground="#F0F5FB" Margin="0,4,0,4"/>
+                <TextBlock Text="Fontes em pausa são puladas até o horário indicado."
+                           Foreground="#B7C8DB" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource SettingsSection}">
+                    <StackPanel>
+                <TextBlock Text="Credenciais" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <WrapPanel>
+                    <Button Content="Configurar IGDB" Click="ConfigureIgdbClicked" Padding="12,5" Margin="0,0,8,0"/>
+                    <Button Content="Configurar Steam" Click="ConfigureSteamClicked" Padding="12,5"/>
+                </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource SettingsSection}">
+                    <StackPanel>
+                <TextBlock Text="Conexões das fontes" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <WrapPanel x:Name="ConnectionTests">
+                    <Button x:Name="TestIgdbButton" Content="Testar IGDB" Tag="IGDB" Click="TestConnectionClicked"
+                            Padding="12,5" Margin="0,0,8,8"/>
+                    <Button x:Name="TestWikidataButton" Content="Testar Wikidata" Tag="Wikidata" Click="TestConnectionClicked"
+                            Padding="12,5" Margin="0,0,8,8"/>
+                    <Button x:Name="TestSteamButton" Content="Testar loja Steam" Tag="Steam" Click="TestConnectionClicked"
+                            Padding="12,5" Margin="0,0,8,8"/>
+                </WrapPanel>
+                <TextBlock x:Name="ConnectionFeedback" Foreground="#B7C8DB" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="OptionsFeedback" Foreground="#FFB3AB" Margin="0,10,0,0" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

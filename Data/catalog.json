@@ -1,0 +1,60 @@
+﻿[
+    {
+        "id":  "zelda-breath-of-the-wild",
+        "coverUrl": "https://images.igdb.com/igdb/image/upload/t_cover_big/co3p2d.jpg",
+        "releaseDate": "2017-03-03",
+        "publisher": "Nintendo",
+        "genres": "Ação, aventura",
+        "title":  "The Legend of Zelda: Breath of the Wild",
+        "platform":  "Nintendo Switch",
+        "initials":  "Z",
+        "color":  "#234B63",
+        "description":  "Explore Hyrule, resolva santuários e descubra novas rotas em um mundo aberto.",
+        "isFavoriteByDefault":  true
+    },
+    {
+        "id":  "baldurs-gate-3",
+        "title":  "Baldur’s Gate 3",
+        "platform":  "Steam",
+        "initials":  "BG III",
+        "color":  "#52364A",
+        "description":  "Reúna um grupo de aventureiros e faça escolhas que mudam o rumo da campanha.",
+        "isFavoriteByDefault":  true
+    },
+    {
+        "id":  "hollow-knight",
+        "title":  "Hollow Knight",
+        "platform":  "GOG",
+        "initials":  "HK",
+        "color":  "#303D65",
+        "description":  "Desça às ruínas de Hallownest e descubra os segredos sob a superfície.",
+        "isFavoriteByDefault":  false
+    },
+    {
+        "id":  "elden-ring",
+        "title":  "Elden Ring",
+        "platform":  "Steam",
+        "initials":  "ER",
+        "color":  "#365044",
+        "description":  "Atravesse as Terras Intermédias e explore masmorras, castelos e regiões abertas.",
+        "isFavoriteByDefault":  false
+    },
+    {
+        "id":  "metroid-prime-remastered",
+        "title":  "Metroid Prime Remastered",
+        "platform":  "Nintendo Switch",
+        "initials":  "MP",
+        "color":  "#674334",
+        "description":  "Investigue Tallon IV e descubra caminhos com as habilidades de Samus.",
+        "isFavoriteByDefault":  false
+    },
+    {
+        "id":  "chrono-trigger",
+        "title":  "Chrono Trigger",
+        "platform":  "Steam",
+        "initials":  "CT",
+        "color":  "#5D4731",
+        "description":  "Viaje por diferentes épocas e reúna aliados para mudar o futuro.",
+        "isFavoriteByDefault":  true
+    }
+]

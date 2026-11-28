@@ -1,0 +1,18 @@
+# Compilação e perfis de validação
+**/[Bb]in/
+**/[Oo]bj/
+artifacts/
+TestResults/
+
+# Configurações locais da IDE
+.vs/
+*.user
+*.suo
+
+# Bancos e credenciais locais
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
