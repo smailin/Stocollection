@@ -14,7 +14,7 @@ public partial class EmulatorImportWindow : Window
     private EmulatorProfile[] profiles = [];
     private bool importing;
     private CancellationTokenSource? scan;
-    internal int AddedCount { get; private set; }
+    internal (int Added, int Existing, int Missing, string[] GameIds) Result { get; private set; }
 
     internal EmulatorImportWindow(LibraryDatabase database)
     {
@@ -25,6 +25,7 @@ public partial class EmulatorImportWindow : Window
         {
             profiles = database.ReadEmulatorProfiles();
             Profiles.ItemsSource = profiles;
+            Platform.ItemsSource = database.ReadConsolePlatforms();
         }
         catch (SqliteException)
         {
@@ -35,7 +36,7 @@ public partial class EmulatorImportWindow : Window
     }
 
     private EmulatorProfile ReadProfile() =>
-        new(ProfileName.Text.Trim(), Platform.Text.Trim(), Executable.Text.Trim(), Arguments.Text.Trim(), Extensions.Text.Trim());
+        new(ProfileName.Text.Trim(), ConsolePlatforms.Normalize(Platform.Text), Executable.Text.Trim(), Arguments.Text.Trim(), Extensions.Text.Trim());
 
     private void ProfileSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -65,6 +66,8 @@ public partial class EmulatorImportWindow : Window
         }
         var previous = profiles.FirstOrDefault(item => item.Name.Equals(profile.Name, StringComparison.CurrentCultureIgnoreCase));
         profile = profile with { Id = previous?.Id ?? Guid.NewGuid().ToString("N") };
+        if (previous?.Executable == profile.Executable)
+            profile = profile with { Version = previous.Version, PackageDigest = previous.PackageDigest };
         var updated = profiles.Where(item => item != previous)
             .Append(profile).OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         try
@@ -185,19 +188,25 @@ public partial class EmulatorImportWindow : Window
         }
 
         importing = true;
-        ImportGames.IsEnabled = CloseImport.IsEnabled = false;
-        Feedback.Text = "Importando jogos…";
+        ImportGames.IsEnabled = CloseImport.IsEnabled = ImportForm.IsEnabled = false;
+        ImportProgress.Maximum = selected.Length;
+        ImportProgress.Value = 0;
+        ImportProgress.Visibility = Visibility.Visible;
+        Feedback.Text = $"Importando jogos… 0 de {selected.Length}.";
+        var progress = new Progress<int>(processed =>
+        {
+            if (!importing)
+                return;
+            ImportProgress.Value = processed;
+            Feedback.Text = $"Importando jogos… {processed} de {selected.Length}.";
+        });
+        var completed = false;
         try
         {
-            var result = await Task.Run(() =>
-            {
-                var existing = selected.Where(File.Exists).ToArray();
-                var added = database.ImportEmulatedGames(profile, existing);
-                return (Added: added, Existing: existing.Length);
-            });
-            AddedCount += result.Added;
-            Feedback.Text = $"Adicionados: {result.Added}. Já cadastrados: {result.Existing - result.Added}. " +
-                $"Arquivos ausentes: {selected.Length - result.Existing}.";
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Result = await Task.Run(() => database.ImportEmulatedGames(profile, selected, progress));
+            ImportProgress.Value = selected.Length;
+            completed = true;
         }
         catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -206,7 +215,12 @@ public partial class EmulatorImportWindow : Window
         finally
         {
             importing = false;
-            ImportGames.IsEnabled = CloseImport.IsEnabled = true;
+            ImportGames.IsEnabled = CloseImport.IsEnabled = ImportForm.IsEnabled = true;
         }
+
+        if (completed)
+            DialogResult = true;
+        else
+            ImportProgress.Visibility = Visibility.Collapsed;
     }
 }

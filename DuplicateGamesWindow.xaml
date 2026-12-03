@@ -1,0 +1,60 @@
+<Window x:Class="GameHub.DuplicateGamesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mesclar jogos duplicados" WindowStartupLocation="CenterOwner" Style="{StaticResource FullScreenForm}">
+    <DockPanel Margin="22">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <WrapPanel Margin="0,0,0,12">
+                <Button Content="← Voltar" IsCancel="True" Padding="14,8" Margin="0,0,8,0"/>
+                <Button x:Name="Merge" Content="Mesclar selecionados" Click="MergeClicked" IsEnabled="False"
+                        Padding="14,8" Background="{StaticResource AppAccent}"/>
+                <TextBlock Text="Mesclar jogos duplicados" Margin="16,0,0,0" VerticalAlignment="Center"
+                           FontSize="20" FontWeight="SemiBold"/>
+            </WrapPanel>
+            <TextBlock Text="Selecione as fichas duplicadas na lista e escolha qual ficará na biblioteca."
+                       Foreground="{StaticResource AppMuted}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+            <WrapPanel Margin="0,0,0,8">
+                <Label Content="Buscar" Target="{Binding ElementName=Search}" VerticalAlignment="Center" Padding="0,0,8,0"/>
+                <TextBox x:Name="Search" Width="300" TextChanged="FilterChanged" Margin="0,0,12,0"/>
+                <CheckBox x:Name="OnlyMatches" Content="Só possíveis duplicados" IsChecked="True" VerticalAlignment="Center"
+                          Checked="FilterChanged" Unchecked="FilterChanged"/>
+            </WrapPanel>
+            <WrapPanel>
+                <Label Content="Ficha principal" Target="{Binding ElementName=Primary}" VerticalAlignment="Center" Padding="0,0,8,0"/>
+                <ComboBox x:Name="Primary" Width="400" DisplayMemberPath="Label" SelectionChanged="SelectionChanged"/>
+            </WrapPanel>
+            <TextBlock x:Name="Feedback" Foreground="{StaticResource AppMuted}" Margin="0,8,0,0" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+        <Expander DockPanel.Dock="Bottom" Header="Mesclagens salvas" Margin="0,12,0,0">
+            <WrapPanel Margin="0,8,0,0">
+                <ComboBox x:Name="Saved" Width="390" DisplayMemberPath="Label" AutomationProperties.Name="Mesclagens salvas"/>
+                <Button x:Name="Undo" Content="Desfazer mesclagem" Click="UndoClicked" Margin="8,0,0,0"
+                       >
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedItem, ElementName=Saved}" Value="{x:Null}">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </WrapPanel>
+        </Expander>
+        <ListBox x:Name="Games" SelectionMode="Multiple" SelectionChanged="SelectionChanged"
+                 ScrollViewer.CanContentScroll="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 AutomationProperties.Name="Fichas de jogos para mesclar">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="4,3">
+                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Origin}" Foreground="{StaticResource AppMuted}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Origin}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

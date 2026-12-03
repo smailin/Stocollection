@@ -1,15 +1,25 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http;
 using Microsoft.Data.Sqlite;
 
 namespace GameHub;
 
-internal sealed record DetailsUpdateOptions(string[] Order, bool AutomaticFallback)
+internal enum DetailsContent { Both, Data, Images }
+
+internal sealed record DetailsUpdateOptions(string[] Order, bool AutomaticFallback, bool UseSteamGridDb = false)
 {
     public static readonly string[] Providers = ["IGDB", "Wikidata", "Steam"];
 
-    public static DetailsUpdateOptions Normalize(IEnumerable<string>? order, bool automaticFallback) =>
-        new((order ?? []).Where(Providers.Contains).Concat(Providers).Distinct().ToArray(), automaticFallback);
+    public static DetailsUpdateOptions Normalize(IEnumerable<string>? order, bool automaticFallback, bool useSteamGridDb = false) =>
+        new((order ?? []).Where(Providers.Contains).Concat(Providers).Distinct().ToArray(), automaticFallback, useSteamGridDb);
+}
+
+internal sealed record ImportedDetailsScope(string? IdsJson)
+{
+    public static ImportedDetailsScope All { get; } = new((string?)null);
+
+    public static ImportedDetailsScope ForIds(IEnumerable<string> ids) =>
+        new(System.Text.Json.JsonSerializer.Serialize(ids));
 }
 
 internal sealed record ProviderResult(string Message, DateTimeOffset? RetryAt = null, bool LocalFailure = false)
@@ -36,9 +46,51 @@ internal sealed class ProviderRateLimitException(DateTimeOffset retryAt) : Excep
 
 internal static class DetailsUpdate
 {
+    internal static async Task<(string Provider, StoreProfile Profile)?> FindDraftAsync(
+        LibraryDatabase database, CommunityGame game, CancellationToken token)
+    {
+        var options = database.ReadDetailsOptions();
+        var byTitle = options.Order.Where(provider => provider is "IGDB" or "Wikidata");
+        var sources = options.AutomaticFallback ? byTitle : byTitle.Take(1);
+        var igdb = new IgdbDetailsDownload();
+        Exception? failure = null;
+        foreach (var provider in sources)
+        {
+            if (database.ReadProviderRetry(provider) is { } retry && retry > DateTimeOffset.UtcNow)
+                continue;
+
+            try
+            {
+                var profile = provider switch
+                {
+                    "Wikidata" => await CommunityDetailsDownload.FindByTitleAsync(game, token),
+                    "IGDB" when new WindowsCredentialStore(IgdbSetupWindow.CredentialTarget).Read() is { } saved =>
+                        await igdb.FindByTitleAsync(game, saved.UserName, saved.Secret, token),
+                    _ => null
+                };
+                if (profile is not null)
+                    return (provider, profile);
+            }
+            catch (ProviderRateLimitException error)
+            {
+                database.SaveProviderRetry(provider, error.RetryAt);
+                failure = error;
+            }
+            catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception
+                || error is OperationCanceledException && !token.IsCancellationRequested)
+            {
+                failure = error;
+            }
+        }
+
+        if (failure is not null)
+            throw new HttpRequestException("Não foi possível consultar as fontes de detalhes configuradas.", failure);
+        return null;
+    }
+
     public static async Task<string> RunAsync(LibraryDatabase database, DetailsUpdateOptions options, string? gameId,
         Func<string, bool, IProgress<SteamDownloadProgress>, CancellationToken, Task<ProviderResult>> query,
-        Action<string, SteamDownloadProgress> report, CancellationToken token)
+        Action<string, SteamDownloadProgress> report, CancellationToken token, ImportedDetailsScope? imports = null, bool includeCovers = true)
     {
         var messages = new List<string>();
         var providers = options.AutomaticFallback ? options.Order : options.Order.Take(1);
@@ -49,8 +101,8 @@ internal static class DetailsUpdate
                 if (token.IsCancellationRequested)
                     return "Atualização interrompida. " + string.Join(" ", messages);
 
-                if (options.AutomaticFallback && database.CountGamesWithoutProfiles(gameId) == 0 &&
-                    !database.HasMissingCoverCandidates(gameId) &&
+                if (options.AutomaticFallback && database.CountGamesWithoutProfiles(gameId, imports) == 0 &&
+                    (!includeCovers || !database.HasMissingCoverCandidates(gameId, imports)) &&
                     (gameId is null || !database.HasLegacyMetadataProfile(gameId)))
                     return messages.Count == 0 ? "Nenhum jogo está sem detalhes." : string.Join(" ", messages);
 
@@ -75,7 +127,7 @@ internal static class DetailsUpdate
             }
 
             if (options.AutomaticFallback && !token.IsCancellationRequested &&
-                database.CountGamesWithoutProfiles(gameId) is > 0 and var remaining)
+                database.CountGamesWithoutProfiles(gameId, imports) is > 0 and var remaining)
                 messages.Add($"Jogos que continuam sem detalhes: {remaining}.");
         }
         catch (SqliteException)

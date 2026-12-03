@@ -22,7 +22,7 @@
         </Style>
     </UserControl.Resources>
     <DockPanel Margin="22,0,22,20" KeyboardNavigation.TabNavigation="Cycle">
-        <TextBlock DockPanel.Dock="Top" Text="Editar detalhes" FontSize="26" FontWeight="SemiBold"
+        <TextBlock x:Name="EditorTitle" DockPanel.Dock="Top" Text="Editar detalhes" FontSize="26" FontWeight="SemiBold"
                    Margin="0,0,0,12"/>
         <TextBlock x:Name="ValidationMessage" DockPanel.Dock="Top" Foreground="#FFB3AB"
                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>

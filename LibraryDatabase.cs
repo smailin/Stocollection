@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,7 +14,7 @@ internal sealed class LibraryDatabase
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameHub");
 
     internal const string TestedProgress = "Testado";
-    private const int SchemaVersion = 14;
+    private const int SchemaVersion = 17;
     private const string AutoTestedSetting = "library_auto_tested_steam";
     public static IReadOnlyList<string> ProgressOptions { get; } = ["Quero jogar", TestedProgress, "Jogando", "Zerado"];
 
@@ -164,7 +164,7 @@ internal sealed class LibraryDatabase
                 version.ExecuteNonQuery();
             }
 
-            if (current < SchemaVersion)
+            if (current < 14)
             {
                 version.CommandText = """
                     UPDATE games SET
@@ -172,6 +172,34 @@ internal sealed class LibraryDatabase
                         community_profile = NULLIF(community_profile, 'null')
                     WHERE lower(platform) IN ('switch 2', 'nintendo switch 2');
                     PRAGMA user_version = 14;
+                    """;
+                version.ExecuteNonQuery();
+            }
+
+            if (current < 15)
+            {
+                version.CommandText = """
+                    ALTER TABLE games ADD COLUMN last_played_at INTEGER;
+                    PRAGMA user_version = 15;
+                    """;
+                version.ExecuteNonQuery();
+            }
+
+            if (current < 16)
+            {
+                version.CommandText = """
+                    ALTER TABLE games ADD COLUMN merged_into TEXT;
+                    CREATE INDEX games_merged_into ON games(merged_into) WHERE merged_into IS NOT NULL;
+                    PRAGMA user_version = 16;
+                    """;
+                version.ExecuteNonQuery();
+            }
+
+            if (current < 17)
+            {
+                version.CommandText = """
+                    ALTER TABLE games ADD COLUMN disc_order INTEGER;
+                    PRAGMA user_version = 17;
                     """;
                 version.ExecuteNonQuery();
             }
@@ -195,8 +223,9 @@ internal sealed class LibraryDatabase
         command.CommandText = """
             SELECT id, title, platform, initials, color, description, is_favorite, progress,
                    cover_file, release_date, developer, publisher, genres, source, external_id, metadata_edited, is_hidden, cover_override,
-                   metadata_overrides, added_at, modified_at, store_profile, community_profile, igdb_profile, steam_release_metadata
-            FROM games WHERE ($id IS NULL OR id = $id) ORDER BY rowid
+                   metadata_overrides, added_at, modified_at, store_profile, community_profile, igdb_profile, steam_release_metadata,
+                   EXISTS (SELECT 1 FROM games AS child WHERE child.merged_into = games.id), disc_order IS NOT NULL
+            FROM games WHERE merged_into IS NULL AND ($id IS NULL OR id = $id) ORDER BY rowid
             """;
         command.Parameters.AddWithValue("$id", (object?)id ?? DBNull.Value);
         using var reader = command.ExecuteReader();
@@ -220,7 +249,9 @@ internal sealed class LibraryDatabase
                 IsHidden = reader.GetBoolean(16),
                 CoverOverride = reader.GetBoolean(17),
                 AddedAt = ReadOptional(reader, 19),
-                ModifiedAt = ReadOptional(reader, 20)
+                ModifiedAt = ReadOptional(reader, 20),
+                HasDuplicates = reader.GetBoolean(25),
+                HasDiscs = reader.GetBoolean(26)
             };
             var overrides = JsonSerializer.Deserialize<Dictionary<string, string?>>(reader.GetString(18)) ?? new();
             var profiles = order.Select(provider =>
@@ -315,6 +346,7 @@ internal sealed class LibraryDatabase
         var updateInitials = update.Parameters.Add("$initials", SqliteType.Text);
         var updateAppId = update.Parameters.Add("$appid", SqliteType.Text);
         using var savePlaytime = CreateSteamPlaytimeCommand(connection, transaction);
+        using var saveLastPlayed = CreateSteamLastPlayedCommand(connection, transaction);
 
         var added = 0;
         var updated = 0;
@@ -341,6 +373,7 @@ internal sealed class LibraryDatabase
                 updated += update.ExecuteNonQuery();
             }
             StoreSteamPlaytime(savePlaytime, game);
+            StoreSteamLastPlayed(saveLastPlayed, game);
         }
         transaction.Commit();
         return (added, updated);
@@ -351,7 +384,8 @@ internal sealed class LibraryDatabase
         try
         {
             return ReadSetting("emulator_profiles") is { } json
-                ? JsonSerializer.Deserialize<EmulatorProfile[]>(json) ?? [] : [];
+                ? (JsonSerializer.Deserialize<EmulatorProfile[]>(json) ?? []).Select(profile =>
+                    profile with { Platform = ConsolePlatforms.Normalize(profile.Platform) }).ToArray() : [];
         }
         catch (JsonException)
         {
@@ -361,6 +395,32 @@ internal sealed class LibraryDatabase
 
     public void SaveEmulatorProfiles(EmulatorProfile[] profiles) =>
         SaveSetting("emulator_profiles", JsonSerializer.Serialize(profiles));
+
+    internal int SaveDownloadedEmulator(EmulatorProfile[] profiles, EmulatorProfile? previous, EmulatorProfile current)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        SaveSetting(connection, transaction, "emulator_profiles", JsonSerializer.Serialize(profiles));
+        var changed = 0;
+        if (previous is not null && previous.Executable != current.Executable)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE games SET metadata_overrides = json_set(metadata_overrides, '$.Executable', $executable)
+                WHERE source IN ('emulator', 'emulation')
+                  AND platform = $platform COLLATE NOCASE
+                  AND json_extract(metadata_overrides, '$.Executable') = $previous COLLATE NOCASE
+                """;
+            command.Parameters.AddWithValue("$executable", current.Executable);
+            command.Parameters.AddWithValue("$platform", previous.Platform);
+            command.Parameters.AddWithValue("$previous", previous.Executable);
+            changed = command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return changed;
+    }
 
     public string[] ReadConsolePlatforms()
     {
@@ -373,15 +433,84 @@ internal sealed class LibraryDatabase
         catch (JsonException)
         {
         }
-        return registered.Concat(ReadEmulatorProfiles().Select(profile => profile.Platform))
-            .Where(platform => !string.IsNullOrWhiteSpace(platform))
+        return ConsolePlatforms.Presets.Concat(registered).Concat(ReadEmulatorProfiles().Select(profile => profile.Platform))
+            .Where(platform => !string.IsNullOrWhiteSpace(platform)).Select(ConsolePlatforms.Normalize)
             .Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 
     public void SaveConsolePlatforms(string[] platforms) =>
-        SaveSetting("console_platforms", JsonSerializer.Serialize(platforms));
+        SaveSetting("console_platforms", JsonSerializer.Serialize(platforms.Except(
+            ConsolePlatforms.Presets, StringComparer.OrdinalIgnoreCase)));
 
-    public int ImportEmulatedGames(EmulatorProfile profile, IEnumerable<string> files)
+    internal ConsolePlatformDetails? ReadConsolePlatformDetails(string platform) =>
+        ReadSetting(ConsolePlatformDetailsKey(platform)) is { } json
+            ? JsonSerializer.Deserialize<ConsolePlatformDetails>(json) : null;
+
+    internal void SaveConsolePlatformDetails(string platform, ConsolePlatformDetails details) =>
+        SaveSetting(ConsolePlatformDetailsKey(platform), JsonSerializer.Serialize(details));
+
+    private static string ConsolePlatformDetailsKey(string platform) =>
+        $"console_platform:{ConsolePlatforms.Normalize(platform).ToUpperInvariant()}";
+
+    public (int Added, string[] Configured) ImportGogGames(IEnumerable<GogGame> games)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO games (id, title, platform, initials, color, description, is_favorite, source, external_id,
+                               metadata_overrides)
+            VALUES ($id, $title, 'GOG', $initials, '#4C3671', '', 0, 'gog', $externalId, $metadata)
+            ON CONFLICT(source, external_id) WHERE source IS NOT NULL AND external_id IS NOT NULL DO NOTHING
+            """;
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        var title = command.Parameters.Add("$title", SqliteType.Text);
+        var initials = command.Parameters.Add("$initials", SqliteType.Text);
+        var externalId = command.Parameters.Add("$externalId", SqliteType.Text);
+        var metadata = command.Parameters.Add("$metadata", SqliteType.Text);
+        using var configure = connection.CreateCommand();
+        configure.Transaction = transaction;
+        configure.CommandText = """
+            UPDATE games SET metadata_overrides = json_insert(metadata_overrides, '$.Executable', $exe, '$.Arguments', $args)
+            WHERE id = $id AND source = 'gog' AND json_type(metadata_overrides, '$.Executable') IS NULL
+            """;
+        var configureId = configure.Parameters.Add("$id", SqliteType.Text);
+        var executable = configure.Parameters.Add("$exe", SqliteType.Text);
+        var arguments = configure.Parameters.Add("$args", SqliteType.Text);
+        var configured = new List<string>();
+        var added = 0;
+        foreach (var game in games)
+        {
+            id.Value = $"gog:{game.Id}";
+            title.Value = game.Title;
+            initials.Value = string.Concat(game.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+                .Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+            externalId.Value = game.Id;
+            metadata.Value = game.Executable is null ? "{}" : JsonSerializer.Serialize(new Dictionary<string, string?>
+            {
+                ["Executable"] = game.Executable,
+                ["Arguments"] = game.Arguments
+            });
+            if (command.ExecuteNonQuery() == 1)
+                added++;
+            else if (game.Executable is not null)
+            {
+                configureId.Value = id.Value;
+                executable.Value = game.Executable;
+                arguments.Value = (object?)game.Arguments ?? DBNull.Value;
+                if (configure.ExecuteNonQuery() == 1)
+                    configured.Add((string)id.Value);
+            }
+        }
+
+        transaction.Commit();
+        return (added, configured.ToArray());
+    }
+
+    public (int Added, int Existing, int Missing, string[] GameIds) ImportEmulatedGames(EmulatorProfile profile,
+        IReadOnlyList<string> files, IProgress<int> progress)
     {
         using var connection = CreateConnection();
         connection.Open();
@@ -394,20 +523,32 @@ internal sealed class LibraryDatabase
             VALUES ($id, $title, $platform, $initials, '#254761', '', 0, 'emulator', $external, $metadata, 1)
             ON CONFLICT(source, external_id) WHERE source IS NOT NULL AND external_id IS NOT NULL DO NOTHING
             """;
-        command.Parameters.AddWithValue("$platform", profile.Platform);
+        command.Parameters.AddWithValue("$platform", ConsolePlatforms.Normalize(profile.Platform));
         var id = command.Parameters.Add("$id", SqliteType.Text);
         var title = command.Parameters.Add("$title", SqliteType.Text);
         var initials = command.Parameters.Add("$initials", SqliteType.Text);
         var external = command.Parameters.Add("$external", SqliteType.Text);
         var metadata = command.Parameters.Add("$metadata", SqliteType.Text);
         var added = 0;
-        foreach (var file in files)
+        var missing = 0;
+        var gameIds = new List<string>();
+        for (var index = 0; index < files.Count; index++)
         {
+            if (index > 0 && (files.Count < 32 || index % 32 == 0))
+                progress.Report(index);
+            var file = files[index];
+            if (!File.Exists(file))
+            {
+                missing++;
+                continue;
+            }
             var key = EmulatorProfile.GameId(file);
             var gameTitle = EmulatorProfile.LookupTitle(Path.GetFileNameWithoutExtension(file).Trim());
             if (gameTitle.Length == 0)
                 gameTitle = Path.GetFileName(file);
-            id.Value = $"emulator:{key}";
+            var gameId = $"emulator:{key}";
+            id.Value = gameId;
+            gameIds.Add(gameId);
             external.Value = key;
             title.Value = gameTitle;
             initials.Value = string.Concat(gameTitle.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
@@ -421,7 +562,8 @@ internal sealed class LibraryDatabase
             added += command.ExecuteNonQuery();
         }
         transaction.Commit();
-        return added;
+        progress.Report(files.Count);
+        return (added, files.Count - missing - added, missing, gameIds.ToArray());
     }
 
     public int? ReadSteamPlaytime(uint appId) =>
@@ -434,10 +576,12 @@ internal sealed class LibraryDatabase
         connection.Open();
         using var transaction = connection.BeginTransaction();
         using var command = CreateSteamPlaytimeCommand(connection, transaction);
+        using var saveLastPlayed = CreateSteamLastPlayedCommand(connection, transaction);
         foreach (var game in games)
         {
             token.ThrowIfCancellationRequested();
             StoreSteamPlaytime(command, game);
+            StoreSteamLastPlayed(saveLastPlayed, game);
         }
         transaction.Commit();
     }
@@ -462,6 +606,55 @@ internal sealed class LibraryDatabase
         command.Parameters["$key"].Value = $"steam_playtime:{game.AppId.ToString(CultureInfo.InvariantCulture)}";
         command.Parameters["$minutes"].Value = minutes;
         command.ExecuteNonQuery();
+    }
+
+    private static SqliteCommand CreateSteamLastPlayedCommand(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE games SET last_played_at = MAX(COALESCE(last_played_at, 0), $time)
+            WHERE source = 'steam' AND external_id = $app
+            """;
+        command.Parameters.Add("$time", SqliteType.Integer);
+        command.Parameters.Add("$app", SqliteType.Text);
+        return command;
+    }
+
+    private static void StoreSteamLastPlayed(SqliteCommand command, SteamGame game)
+    {
+        if (game.LastPlayed is not long played)
+            return;
+        command.Parameters["$time"].Value = played;
+        command.Parameters["$app"].Value = game.AppId.ToString(CultureInfo.InvariantCulture);
+        command.ExecuteNonQuery();
+    }
+
+    public void RecordGamePlayed(string gameId, DateTimeOffset time)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE games SET last_played_at = MAX(COALESCE(last_played_at, 0), $time) WHERE id = $id";
+        command.Parameters.AddWithValue("$time", time.ToUnixTimeSeconds());
+        command.Parameters.AddWithValue("$id", gameId);
+        command.ExecuteNonQuery();
+    }
+
+    public (string Id, DateTimeOffset PlayedAt)[] ReadRecentlyPlayed()
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, last_played_at FROM games WHERE last_played_at IS NOT NULL AND is_hidden = 0
+            ORDER BY last_played_at DESC, id LIMIT 10
+            """;
+        using var reader = command.ExecuteReader();
+        var rows = new List<(string, DateTimeOffset)>();
+        while (reader.Read())
+            rows.Add((reader.GetString(0), DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1))));
+        return rows.ToArray();
     }
 
     private static string SteamAchievementsPrefix(ulong account) =>
@@ -520,7 +713,8 @@ internal sealed class LibraryDatabase
         return updated.ToArray();
     }
 
-    public (string Id, uint AppId, string? CoverFile, bool CanDownloadCover)[] SteamStoreCandidates(string? gameId, bool onlyUncovered = false)
+    public (string Id, uint AppId, string? CoverFile, bool CanDownloadCover)[] SteamStoreCandidates(string? gameId, bool onlyUncovered = false,
+        ImportedDetailsScope? imports = null, bool includeCovers = true)
     {
         using var connection = CreateConnection();
         connection.Open();
@@ -529,14 +723,16 @@ internal sealed class LibraryDatabase
             SELECT id, external_id, cover_file,
                    cover_override = 0 AND (store_profile IS NULL OR store_checked_at IS NULL OR
                        (cover_file IS NULL AND store_checked_at <= datetime('now', '-7 days'))) FROM games
-            WHERE source = 'steam' AND external_id IS NOT NULL AND ($id IS NULL OR id = $id)
-                AND (store_profile IS NULL OR ($id IS NOT NULL AND {LegacySteamMetadata}) OR (cover_override = 0 AND
+            WHERE source = 'steam' AND external_id IS NOT NULL AND ($id IS NULL OR id = $id) AND {ImportScopePredicate}
+                AND (store_profile IS NULL OR ($id IS NOT NULL AND {LegacySteamMetadata}) OR ($covers AND cover_override = 0 AND
                     (store_checked_at IS NULL OR (cover_file IS NULL AND store_checked_at <= datetime('now', '-7 days')))))
-                AND ($uncovered = 0 OR {UncoveredProfiles} OR ($id IS NOT NULL AND {LegacySteamMetadata}) OR (cover_file IS NULL AND cover_override = 0))
+                AND ($uncovered = 0 OR {UncoveredProfiles} OR ($id IS NOT NULL AND {LegacySteamMetadata}) OR ($covers AND cover_file IS NULL AND cover_override = 0))
             ORDER BY store_checked_at, rowid
             """;
         command.Parameters.AddWithValue("$id", (object?)gameId ?? DBNull.Value);
         command.Parameters.AddWithValue("$uncovered", onlyUncovered);
+        BindImportScope(command, imports);
+        command.Parameters.AddWithValue("$covers", includeCovers);
         using var reader = command.ExecuteReader();
         var games = new List<(string, uint, string?, bool)>();
         while (reader.Read())
@@ -563,7 +759,7 @@ internal sealed class LibraryDatabase
                 store_checked_at = CASE WHEN {LegacySteamMetadata} AND store_checked_at > datetime('now', '-7 days')
                     THEN store_checked_at ELSE CURRENT_TIMESTAMP END
             WHERE id = $id AND source = 'steam'
-                AND (store_profile IS NULL OR {LegacySteamMetadata} OR (cover_override = 0 AND
+                AND (store_profile IS NULL OR {LegacySteamMetadata} OR ($covers AND cover_override = 0 AND
                     (store_checked_at IS NULL OR (cover_file IS NULL AND store_checked_at <= datetime('now', '-7 days')))))
             """;
         command.Parameters.AddWithValue("$id", id);
@@ -578,24 +774,27 @@ internal sealed class LibraryDatabase
         return command.ExecuteNonQuery() == 1;
     }
 
-    public CommunityGame[] CommunityCandidates(string? gameId, bool onlyUncovered = false) => ProfileCandidates(gameId, "community_profile", onlyUncovered);
+    public CommunityGame[] CommunityCandidates(string? gameId, bool onlyUncovered = false, ImportedDetailsScope? imports = null) =>
+        ProfileCandidates(gameId, "community_profile", onlyUncovered, imports);
 
-    public CommunityGame[] IgdbCandidates(string? gameId, bool onlyUncovered = false) => ProfileCandidates(gameId, "igdb_profile", onlyUncovered);
+    public CommunityGame[] IgdbCandidates(string? gameId, bool onlyUncovered = false, ImportedDetailsScope? imports = null) =>
+        ProfileCandidates(gameId, "igdb_profile", onlyUncovered, imports);
 
-    private CommunityGame[] ProfileCandidates(string? gameId, string column, bool onlyUncovered)
+    private CommunityGame[] ProfileCandidates(string? gameId, string column, bool onlyUncovered, ImportedDetailsScope? imports)
     {
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT id, title, source, external_id, platform FROM games
-            WHERE ({column} IS NULL OR ($id IS NOT NULL AND $providesCover AND {LegacyIgdbMetadata})) AND ($id IS NULL OR id = $id)
+            WHERE ({column} IS NULL OR ($id IS NOT NULL AND $providesCover AND {LegacyIgdbMetadata})) AND ($id IS NULL OR id = $id) AND {ImportScopePredicate}
                 AND ($uncovered = 0 OR {UncoveredProfiles} OR ($id IS NOT NULL AND $providesCover AND {LegacyIgdbMetadata})
                     OR (cover_file IS NULL AND cover_override = 0 AND $providesCover))
             ORDER BY rowid
             """;
         command.Parameters.AddWithValue("$id", (object?)gameId ?? DBNull.Value);
         command.Parameters.AddWithValue("$uncovered", onlyUncovered);
+        BindImportScope(command, imports);
         command.Parameters.AddWithValue("$providesCover", column == "igdb_profile");
         using var reader = command.ExecuteReader();
         var games = new List<CommunityGame>();
@@ -607,7 +806,7 @@ internal sealed class LibraryDatabase
             var title = reader.GetString(1);
             var platform = reader.GetString(4);
             if (appId is null && (ReadOptional(reader, 2) is "emulator" or "emulation" || EmulatorProfile.IsSwitch2(platform)))
-                title = EmulatorProfile.LookupTitle(title);
+                title = EmulatorProfile.MetadataTitle(title);
             games.Add(new(reader.GetString(0), appId, title, platform));
         }
 
@@ -653,12 +852,13 @@ internal sealed class LibraryDatabase
         return (long)command.ExecuteScalar()! != 0;
     }
 
-    public int CountGamesWithoutProfiles(string? gameId)
+    public int CountGamesWithoutProfiles(string? gameId, ImportedDetailsScope? imports = null)
     {
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT count(*) FROM games WHERE ($id IS NULL OR id = $id) AND {UncoveredProfiles}";
+        command.CommandText = $"SELECT count(*) FROM games WHERE ($id IS NULL OR id = $id) AND {UncoveredProfiles} AND {ImportScopePredicate}";
+        BindImportScope(command, imports);
         command.Parameters.AddWithValue("$id", (object?)gameId ?? DBNull.Value);
         return (int)(long)command.ExecuteScalar()!;
     }
@@ -667,7 +867,7 @@ internal sealed class LibraryDatabase
     {
         var stored = ReadSetting("details_options");
         if (stored is not null && JsonSerializer.Deserialize<DetailsUpdateOptions>(stored) is { } options)
-            return DetailsUpdateOptions.Normalize(options.Order, options.AutomaticFallback);
+            return DetailsUpdateOptions.Normalize(options.Order, options.AutomaticFallback, options.UseSteamGridDb);
 
         return DetailsUpdateOptions.Normalize([ReadSetting("details_provider") ?? "IGDB"], true);
     }
@@ -691,7 +891,8 @@ internal sealed class LibraryDatabase
         }
         return new(sort, size, information, ReadSetting("library_cover_shape") == "square",
             ReadSetting("library_sidebar") != "hidden", ReadSetting("library_selection_details") != "hidden",
-            ReadSetting("library_selection_screenshots") != "hidden", ReadSetting(AutoTestedSetting) == "enabled");
+            ReadSetting("library_selection_screenshots") != "hidden", ReadSetting(AutoTestedSetting) == "enabled",
+            ReadSetting("startup_page") == "library");
     }
 
     public void SaveCoverSize(double size) =>
@@ -710,7 +911,7 @@ internal sealed class LibraryDatabase
                 ('details_options', $details), ('library_sort', $sort), ('library_cover_size', $size),
                 ('library_cover_information', $information), ('library_cover_shape', $shape), ('library_sidebar', $sidebar),
                 ('library_selection_details', $selectionDetails), ('library_selection_screenshots', $selectionScreenshots),
-                ($autoTestedSetting, $autoTested)
+                ($autoTestedSetting, $autoTested), ('startup_page', $startupPage)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
             """;
         command.Parameters.AddWithValue("$details", JsonSerializer.Serialize(details));
@@ -723,6 +924,7 @@ internal sealed class LibraryDatabase
         command.Parameters.AddWithValue("$selectionScreenshots", view.ShowSelectionScreenshots ? "visible" : "hidden");
         command.Parameters.AddWithValue("$autoTestedSetting", AutoTestedSetting);
         command.Parameters.AddWithValue("$autoTested", view.MarkTestedFromSteamAchievements ? "enabled" : "disabled");
+        command.Parameters.AddWithValue("$startupPage", view.OpenLibraryOnStartup ? "library" : "home");
         command.ExecuteNonQuery();
     }
 
@@ -749,6 +951,15 @@ internal sealed class LibraryDatabase
     public void SaveLibraryNavigation(LibraryNavigationState state) =>
         SaveSetting("library_navigation", JsonSerializer.Serialize(state));
 
+    public SavedHowLongToBeat? ReadHowLongToBeat(string gameId)
+    {
+        var stored = ReadSetting($"how_long_to_beat:{gameId}");
+        return stored is null ? null : JsonSerializer.Deserialize<SavedHowLongToBeat>(stored);
+    }
+
+    public void SaveHowLongToBeat(string gameId, Uri page, HowLongToBeatTimes times) =>
+        SaveSetting($"how_long_to_beat:{gameId}", JsonSerializer.Serialize(new SavedHowLongToBeat(page.AbsoluteUri, times)));
+
     private string? ReadSetting(string key)
     {
         using var connection = CreateConnection();
@@ -763,7 +974,13 @@ internal sealed class LibraryDatabase
     {
         using var connection = CreateConnection();
         connection.Open();
+        SaveSetting(connection, null, key, value);
+    }
+
+    private static void SaveSetting(SqliteConnection connection, SqliteTransaction? transaction, string key, string value)
+    {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO app_settings (key, value) VALUES ($key, $value)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -789,23 +1006,49 @@ internal sealed class LibraryDatabase
         return reader.IsDBNull(column) ? null : JsonSerializer.Deserialize<StoreProfile>(reader.GetString(column));
     }
 
-    public (string Id, string? File, string? IgdbUrl)[] AutoCoverCandidates(string? gameId)
+    public (string Id, string? File, string? IgdbUrl)[] AutoCoverCandidates(string? gameId, ImportedDetailsScope? imports = null)
     {
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT id, cover_file, (
                 SELECT json_extract(media.value, '$.Items[0].Url') FROM json_each(games.igdb_profile, '$.Media') AS media
                 WHERE json_extract(media.value, '$.Title') = 'Capa' LIMIT 1
             )
-            FROM games WHERE cover_override = 0 AND ($id IS NULL OR id = $id)
+            FROM games WHERE cover_override = 0 AND ($id IS NULL OR id = $id) AND {ImportScopePredicate}
             """;
         command.Parameters.AddWithValue("$id", (object?)gameId ?? DBNull.Value);
+        BindImportScope(command, imports);
         using var reader = command.ExecuteReader();
         var games = new List<(string, string?, string?)>();
         while (reader.Read())
             games.Add((reader.GetString(0), ReadOptional(reader, 1), ReadOptional(reader, 2)));
+        return games.ToArray();
+    }
+
+    internal CommunityGame[] MissingCoverGames(string? gameId, ImportedDetailsScope? imports)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT id, title, platform, source, external_id FROM games
+            WHERE cover_override = 0 AND cover_file IS NULL AND ($id IS NULL OR id = $id) AND {ImportScopePredicate}
+            ORDER BY rowid
+            """;
+        command.Parameters.AddWithValue("$id", (object?)gameId ?? DBNull.Value);
+        BindImportScope(command, imports);
+        using var reader = command.ExecuteReader();
+        var games = new List<CommunityGame>();
+        while (reader.Read())
+        {
+            var source = ReadOptional(reader, 3);
+            var title = reader.GetString(1);
+            uint? appId = source == "steam" && uint.TryParse(ReadOptional(reader, 4), out var id) && id > 0 ? id : null;
+            games.Add(new(reader.GetString(0), appId, source is "emulator" or "emulation" ?
+                EmulatorProfile.MetadataTitle(title) : title, reader.GetString(2)));
+        }
         return games.ToArray();
     }
 
@@ -825,18 +1068,19 @@ internal sealed class LibraryDatabase
         return command.ExecuteNonQuery() == 1;
     }
 
-    public bool HasMissingCoverCandidates(string? gameId)
+    public bool HasMissingCoverCandidates(string? gameId, ImportedDetailsScope? imports = null)
     {
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT EXISTS(SELECT 1 FROM games WHERE ($id IS NULL OR id = $id) AND cover_override = 0
+        command.CommandText = $"""
+            SELECT EXISTS(SELECT 1 FROM games WHERE ($id IS NULL OR id = $id) AND {ImportScopePredicate} AND cover_override = 0
                 AND cover_file IS NULL AND (igdb_profile IS NULL OR
                     (source = 'steam' AND external_id IS NOT NULL AND
                      (store_checked_at IS NULL OR store_checked_at <= datetime('now', '-7 days')))))
             """;
         command.Parameters.AddWithValue("$id", (object?)gameId ?? DBNull.Value);
+        BindImportScope(command, imports);
         return (long)command.ExecuteScalar()! != 0;
     }
 
@@ -849,7 +1093,8 @@ internal sealed class LibraryDatabase
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            DELETE FROM games WHERE id = $id AND (source IS NULL OR source IN ('manual', 'emulator', 'emulation'))
+            DELETE FROM games AS target WHERE id = $id AND (source IS NULL OR source IN ('manual', 'emulator', 'emulation'))
+                AND merged_into IS NULL AND NOT EXISTS (SELECT 1 FROM games WHERE merged_into = target.id)
             """;
         command.Parameters.AddWithValue("$id", id);
         return command.ExecuteNonQuery() == 1;
@@ -887,11 +1132,248 @@ internal sealed class LibraryDatabase
         transaction.Commit();
     }
 
-    public void SaveDetails(Game game, IReadOnlyDictionary<string, string?> changes, bool coverChanged)
+    internal DuplicateGroup[] ReadDuplicateGroups()
     {
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT primaryGame.id, primaryGame.title, primaryGame.platform, COUNT(*)
+            FROM games AS primaryGame JOIN games AS duplicate ON duplicate.merged_into = primaryGame.id
+            WHERE primaryGame.disc_order IS NULL
+            GROUP BY primaryGame.id ORDER BY primaryGame.title COLLATE NOCASE
+            """;
+        using var reader = command.ExecuteReader();
+        var groups = new List<DuplicateGroup>();
+        while (reader.Read())
+            groups.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3)));
+        return groups.ToArray();
+    }
+
+    internal void MergeDuplicates(string primaryId, IEnumerable<string> duplicateIds)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE games AS duplicate SET merged_into = $primary
+            WHERE id = $id AND id <> $primary AND merged_into IS NULL AND disc_order IS NULL
+                AND EXISTS (SELECT 1 FROM games WHERE id = $primary AND merged_into IS NULL AND disc_order IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM games WHERE merged_into = duplicate.id)
+            """;
+        command.Parameters.AddWithValue("$primary", primaryId);
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        foreach (var duplicateId in duplicateIds.Distinct())
+        {
+            id.Value = duplicateId;
+            if (command.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("A ficha está indisponível para mesclar.");
+        }
+        transaction.Commit();
+    }
+
+    internal void GroupDiscs(string primaryId, IReadOnlyList<string> discIds)
+    {
+        if (discIds.Count < 2 || !discIds.Contains(primaryId) || discIds.Distinct().Count() != discIds.Count)
+            throw new InvalidOperationException("Seleção de discos inválida.");
+
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE games AS disc SET merged_into = CASE WHEN id = $primary THEN NULL ELSE $primary END,
+                disc_order = $position
+            WHERE id = $id AND source IN ('emulator', 'emulation') AND merged_into IS NULL
+                AND disc_order IS NULL AND json_extract(metadata_overrides, '$.RomPath') <> ''
+                AND platform = (SELECT platform FROM games WHERE id = $primary) COLLATE NOCASE
+                AND NOT EXISTS (SELECT 1 FROM games WHERE merged_into = disc.id AND disc.id <> $primary)
+            """;
+        command.Parameters.AddWithValue("$primary", primaryId);
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        var position = command.Parameters.Add("$position", SqliteType.Integer);
+        using var check = connection.CreateCommand();
+        check.Transaction = transaction;
+        check.CommandText = "SELECT EXISTS(SELECT 1 FROM games WHERE merged_into = $primary)";
+        check.Parameters.AddWithValue("$primary", primaryId);
+        if ((long)check.ExecuteScalar()! != 0)
+            throw new InvalidOperationException("A ficha principal já pertence a uma mesclagem.");
+
+        for (var index = 0; index < discIds.Count; index++)
+        {
+            id.Value = discIds[index];
+            position.Value = index + 1;
+            if (command.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("Um disco está indisponível para agrupar.");
+        }
+        transaction.Commit();
+    }
+
+    internal DiscLaunch[] ReadDiscLaunches(string primaryId)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, title, disc_order, json_extract(metadata_overrides, '$.RomPath'),
+                json_extract(metadata_overrides, '$.Executable'), json_extract(metadata_overrides, '$.Arguments')
+            FROM games WHERE (id = $id OR merged_into = $id) AND disc_order IS NOT NULL
+            ORDER BY disc_order
+            """;
+        command.Parameters.AddWithValue("$id", primaryId);
+        using var reader = command.ExecuteReader();
+        var disks = new List<DiscLaunch>();
+        while (reader.Read())
+            disks.Add(new(reader.GetString(0), reader.GetString(1), reader.GetInt32(2),
+                ReadOptional(reader, 3), ReadOptional(reader, 4), ReadOptional(reader, 5)));
+        return disks.ToArray();
+    }
+
+    internal void UngroupDiscs(string primaryId)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE games SET merged_into = NULL, disc_order = NULL
+            WHERE (merged_into = $id OR (id = $id AND merged_into IS NULL)) AND disc_order IS NOT NULL
+            """;
+        command.Parameters.AddWithValue("$id", primaryId);
+        command.ExecuteNonQuery();
+    }
+
+    internal PrimaryGameOption[] ReadDuplicateMembers(string primaryId)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, title, platform, COALESCE(json_extract(metadata_overrides, '$.RomPath'), source, 'Local')
+            FROM games WHERE id = $id OR merged_into = $id ORDER BY id <> $id, rowid
+            """;
+        command.Parameters.AddWithValue("$id", primaryId);
+        using var reader = command.ExecuteReader();
+        var members = new List<PrimaryGameOption>();
+        while (reader.Read())
+            members.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+        return members.ToArray();
+    }
+
+    internal void ChangeDuplicatePrimary(string primaryId, string newPrimaryId)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$primary", primaryId);
+        command.Parameters.AddWithValue("$newPrimary", newPrimaryId);
+        command.CommandText = """
+            SELECT EXISTS (
+                SELECT 1 FROM games AS member
+                JOIN games AS main ON main.id = member.merged_into
+                WHERE member.id = $newPrimary AND main.id = $primary AND main.merged_into IS NULL)
+            """;
+        if ((long)command.ExecuteScalar()! == 0)
+            throw new InvalidOperationException("O jogo não faz mais parte da mesclagem.");
+
+        command.CommandText = """
+            UPDATE games SET merged_into = CASE WHEN id = $newPrimary THEN NULL ELSE $newPrimary END
+            WHERE id = $primary OR merged_into = $primary
+            """;
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
+    internal void UndoDuplicateMerge(string primaryId)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE games SET merged_into = NULL WHERE merged_into = $id AND disc_order IS NULL";
+        command.Parameters.AddWithValue("$id", primaryId);
+        command.ExecuteNonQuery();
+    }
+
+    internal void SaveGameTitles(IEnumerable<GameTitleEdit> edits)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = """
+            UPDATE games SET title = $title, initials = $initials,
+                metadata_overrides = json_set(metadata_overrides, '$.Title', $title),
+                metadata_edited = 1, modified_at = CURRENT_TIMESTAMP,
+                community_profile = CASE WHEN (source IS NOT 'steam' OR external_id IS NULL)
+                    AND community_profile = 'null' THEN NULL ELSE community_profile END,
+                igdb_profile = CASE WHEN (source IS NOT 'steam' OR external_id IS NULL)
+                    AND igdb_profile = 'null' THEN NULL ELSE igdb_profile END
+            WHERE id = $id AND title = $previous
+            """;
+        var id = update.Parameters.Add("$id", SqliteType.Text);
+        var title = update.Parameters.Add("$title", SqliteType.Text);
+        var previous = update.Parameters.Add("$previous", SqliteType.Text);
+        var initials = update.Parameters.Add("$initials", SqliteType.Text);
+
+        using var resetCoverLookup = connection.CreateCommand();
+        resetCoverLookup.Transaction = transaction;
+        resetCoverLookup.CommandText = """
+            DELETE FROM app_settings WHERE key = $key AND EXISTS (
+                SELECT 1 FROM games WHERE id = $id AND (source IS NOT 'steam' OR external_id IS NULL))
+            """;
+        var retryKey = resetCoverLookup.Parameters.Add("$key", SqliteType.Text);
+        var retryId = resetCoverLookup.Parameters.Add("$id", SqliteType.Text);
+        foreach (var edit in edits)
+        {
+            if (string.IsNullOrWhiteSpace(edit.Title))
+                throw new InvalidOperationException("Título obrigatório.");
+            id.Value = edit.Id;
+            title.Value = edit.Title;
+            previous.Value = edit.Previous;
+            initials.Value = string.Concat(edit.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+                .Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+            if (update.ExecuteNonQuery() != 1)
+                throw new InvalidOperationException("O título original mudou durante a edição.");
+
+            retryKey.Value = $"provider_retry_{SteamGridDb.Name}:{edit.Id}";
+            retryId.Value = edit.Id;
+            resetCoverLookup.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public void SaveDetails(Game game, IReadOnlyDictionary<string, string?> changes, bool coverChanged, bool isNew = false,
+        (string Provider, StoreProfile Profile)? lookup = null)
+    {
+        using var connection = CreateConnection();
+        connection.Open();
+        using var transaction = isNew ? connection.BeginTransaction() : null;
+        if (transaction is not null)
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT INTO games (id, title, platform, initials, color, description, is_favorite, source,
+                                   community_profile, igdb_profile)
+                VALUES ($id, $title, $platform, $initials, $color, '', 0, 'manual', $community, $igdb)
+                """;
+            insert.Parameters.AddWithValue("$id", game.Id);
+            insert.Parameters.AddWithValue("$title", game.Title);
+            insert.Parameters.AddWithValue("$platform", game.Platform);
+            insert.Parameters.AddWithValue("$initials", game.Initials);
+            insert.Parameters.AddWithValue("$color", game.Color);
+            var profile = lookup is { } result ? JsonSerializer.Serialize(result.Profile) : null;
+            insert.Parameters.AddWithValue("$community", lookup?.Provider == "Wikidata" ? (object?)profile ?? DBNull.Value : DBNull.Value);
+            insert.Parameters.AddWithValue("$igdb", lookup?.Provider == "IGDB" ? (object?)profile ?? DBNull.Value : DBNull.Value);
+            insert.ExecuteNonQuery();
+        }
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             UPDATE games SET
                 title = CASE WHEN json_type($changes, '$.Title') IS NULL THEN title ELSE $title END,
@@ -933,6 +1415,7 @@ internal sealed class LibraryDatabase
 
         if (command.ExecuteNonQuery() != 1)
             throw new InvalidDataException("Jogo ausente no banco.");
+        transaction?.Commit();
     }
 
     private void Update(string sql, string id, object value)
@@ -945,6 +1428,17 @@ internal sealed class LibraryDatabase
         command.Parameters.AddWithValue("$value", value);
         if (command.ExecuteNonQuery() != 1)
             throw new InvalidDataException("Jogo ausente no banco.");
+    }
+
+    private const string ImportScopePredicate = """
+        merged_into IS NULL AND ($imported = 0 OR (source IN ('steam', 'gog', 'emulator', 'emulation') AND
+            ($importIds IS NULL OR id IN (SELECT value FROM json_each($importIds)))))
+        """;
+
+    private static void BindImportScope(SqliteCommand command, ImportedDetailsScope? imports)
+    {
+        command.Parameters.AddWithValue("$imported", imports is not null);
+        command.Parameters.AddWithValue("$importIds", (object?)imports?.IdsJson ?? DBNull.Value);
     }
 
     private SqliteConnection CreateConnection()

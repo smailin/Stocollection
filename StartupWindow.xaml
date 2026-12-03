@@ -1,7 +1,7 @@
 <Window x:Class="GameHub.StartupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Iniciando Stocollection" Width="454" Height="250"
+        Title="Iniciando Stocollection" Width="454" Height="266"
         WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
         Foreground="{StaticResource AppText}" FontFamily="Segoe UI">
@@ -11,6 +11,8 @@
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,30">
                 <Image x:Name="StartupLogo" Source="{StaticResource AppLogo}" Width="90" Height="90"/>
                 <TextBlock Text="Stocollection" Margin="0,11,0,0" FontSize="30" FontWeight="Bold"/>
+                <TextBlock x:Name="StartupVersion" Foreground="{StaticResource AppMuted}" FontSize="12"
+                           HorizontalAlignment="Center" Margin="0,3,0,0"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Bottom">
                 <TextBlock Text="Carregando biblioteca…" Foreground="{StaticResource AppMuted}"

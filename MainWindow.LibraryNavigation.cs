@@ -16,7 +16,36 @@ public partial class MainWindow
     private string? navigationFilter;
     private bool showAllPlatforms;
 
-    private sealed record NavigationRow(string Label, string Icon, int Count, string Key, bool Active);
+    private sealed record NavigationRow(string Label, string Icon, int Count, string Key, bool Active)
+    {
+        public string? Brand => Key switch
+        {
+            "platform:Steam" => "Steam",
+            "platform:GOG" => "Gog",
+            "platform:Nintendo Switch" => "Switch",
+            "platform:Nintendo Switch 2" or "platform:Switch 2" => "Switch2",
+            _ when Key.StartsWith("platform:PlayStation", StringComparison.OrdinalIgnoreCase) => "PlayStation",
+            _ => null
+        };
+
+        public string IconColor => Key switch
+        {
+            "all" => "#75BDFF",
+            "favorites" => "#FF8EAE",
+            "recent" => "#FFD078",
+            "platform:GOG" => "#C6A0FF",
+            "platform:Steam" => "#76D3F7",
+            "platform:Nintendo Switch" or "platform:Nintendo Switch 2" or "platform:Switch 2" => "#FF9299",
+            _ when Key.StartsWith("platform:PlayStation", StringComparison.OrdinalIgnoreCase) => "#8DAEFF",
+            _ when Key.StartsWith("platform:Xbox", StringComparison.OrdinalIgnoreCase) => "#9DD98F",
+            _ when Key.StartsWith("platform:", StringComparison.Ordinal) => "#8ADDD5",
+            "status:Quero jogar" => "#FFD078",
+            "status:Testado" => "#8ADDD5",
+            "status:Zerado" => "#8AE0A1",
+            "status:Jogando" => "#75BDFF",
+            _ => "#C6A0FF"
+        };
+    }
 
     private void UpdateSidebarNavigation()
     {
@@ -33,7 +62,7 @@ public partial class MainWindow
         };
         var groups = visible.GroupBy(game => game.Platform, StringComparer.Ordinal).OrderBy(group => group.Key).ToArray();
         PlatformNavigationRows.ItemsSource = groups.Take(showAllPlatforms ? groups.Length : 7)
-            .Select(group => new NavigationRow(group.Key, PlatformMark(group.Key), group.Count(), $"platform:{group.Key}",
+            .Select(group => new NavigationRow(group.Key, "▦", group.Count(), $"platform:{group.Key}",
                 platform == group.Key)).ToArray();
         TogglePlatformsButton.Visibility = groups.Length > 7 ? Visibility.Visible : Visibility.Collapsed;
         TogglePlatformsButton.Content = showAllPlatforms ? "⌃  Ver menos" : "⌄  Ver todas...";
@@ -61,15 +90,6 @@ public partial class MainWindow
 
     private bool HasLibraryFilters() => PlatformFilters.SelectedItems.Count > 0 || ProgressFilters.SelectedItems.Count > 0 ||
         FavoritesOnly.IsChecked == true || HiddenOnly.IsChecked == true || InstalledOnly.IsChecked == true;
-
-    private static string PlatformMark(string platform) => platform switch
-    {
-        "Steam" => "◉",
-        "Nintendo Switch" => "▥",
-        "GOG" => "▣",
-        _ when platform.StartsWith("PlayStation", StringComparison.OrdinalIgnoreCase) => "△",
-        _ => "▦"
-    };
 
     private bool SaveLibraryNavigation(LibraryNavigationState updated)
     {
@@ -167,39 +187,10 @@ public partial class MainWindow
         UpdateSidebarNavigation();
     }
 
-    private void OpenListsNavigation(object sender, RoutedEventArgs e)
+    private async void OpenIntegrationsNavigation(object sender, RoutedEventArgs e)
     {
-        if (!ShowLibraryFromHeader())
-            return;
-        if (LibrarySidebar.IsVisible)
-        {
-            ListsHeading.BringIntoView();
-            NewListButton.Focus();
-        }
-        else
-            NewGameList(sender, e);
-    }
-
-    private void OpenProgressNavigation(object sender, RoutedEventArgs e)
-    {
-        if (!ShowLibraryFromHeader())
-            return;
-        ProgressMenu.IsExpanded = true;
-        if (!SidebarFiltersPopup.IsOpen)
-            OpenSidebarFilters(sender, e);
-    }
-
-    private void OpenIntegrationsNavigation(object sender, RoutedEventArgs e)
-    {
-        if (ShowLibraryFromHeader())
-            OpenLibraryMenu(sender, e);
-    }
-
-    private bool ShowLibraryFromHeader()
-    {
-        if (loadingLibrary || EditorHost.Content is not null)
-            return false;
-        return Library.IsVisible;
+        if (!loadingLibrary && OptionsButton.IsEnabled)
+            await OpenOptionsAsync(showIntegrations: true);
     }
 
     private void MinimizeApp(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);

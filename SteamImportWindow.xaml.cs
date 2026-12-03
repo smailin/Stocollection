@@ -16,6 +16,7 @@ public partial class SteamImportWindow : Window
     private bool importing;
     private readonly bool configureOnly;
     internal Game[]? ImportedCatalog { get; private set; }
+    internal HashSet<uint> ImportedAppIds { get; } = [];
 
     internal SteamImportWindow(LibraryDatabase database, bool configureOnly = false)
     {
@@ -96,6 +97,7 @@ public partial class SteamImportWindow : Window
             });
 
             ImportedCatalog = result.Catalog;
+            ImportedAppIds.UnionWith(games.Select(game => game.AppId));
             if (!hasSavedCredentials)
                 ApiKey.Clear();
             Feedback.Text = $"Jogos retornados: {games.Length}. Adicionados: {result.Added}. Atualizados: {result.Updated}." + credentialFeedback;

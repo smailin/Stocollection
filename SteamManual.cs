@@ -38,10 +38,45 @@ internal static class SteamManual
          uri.AbsolutePath.StartsWith($"/steam/apps/{id}/manuals/", StringComparison.Ordinal)) &&
         uri.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
 
+    internal static FileStream? OpenValidPdf(uint appId)
+    {
+        var path = LocalPath(appId);
+        FileStream? stream = null;
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                return null;
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            Span<byte> signature = stackalloc byte[5];
+            if (stream.Length <= MaxBytes && stream.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) == signature.Length &&
+                signature.SequenceEqual("%PDF-"u8))
+            {
+                var valid = stream;
+                stream = null;
+                return valid;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
+        finally
+        {
+            stream?.Dispose();
+        }
+
+        return null;
+    }
+
+    internal static bool HasValidPdf(uint appId)
+    {
+        using var pdf = OpenValidPdf(appId);
+        return pdf is not null;
+    }
+
     public static async Task DownloadAsync(uint appId, Uri source, CancellationToken token)
     {
         var path = LocalPath(appId);
-        if (File.Exists(path))
+        if (HasValidPdf(appId))
             return;
         if (!IsSteamPdf(source, appId.ToString(CultureInfo.InvariantCulture)))
             throw new InvalidDataException("Endereço do manual inválido.");

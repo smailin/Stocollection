@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace GameHub;
 
-internal sealed record SteamGame(uint AppId, string? Name, int? PlaytimeMinutes = null);
+internal sealed record SteamGame(uint AppId, string? Name, int? PlaytimeMinutes = null, long? LastPlayed = null);
 
 internal static class SteamLibrary
 {
@@ -68,7 +68,10 @@ internal static class SteamLibrary
                 ? title.GetString()?.Trim() : null;
             int? minutes = item.TryGetProperty("playtime_forever", out var playtime) && playtime.ValueKind == JsonValueKind.Number &&
                 playtime.TryGetInt32(out var parsedMinutes) && parsedMinutes >= 0 ? parsedMinutes : null;
-            var game = new SteamGame(id, string.IsNullOrWhiteSpace(name) ? null : name, minutes);
+            long? lastPlayed = item.TryGetProperty("rtime_last_played", out var played) && played.ValueKind == JsonValueKind.Number &&
+                played.TryGetInt64(out var timestamp) && timestamp > 0 && timestamp <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                ? timestamp : null;
+            var game = new SteamGame(id, string.IsNullOrWhiteSpace(name) ? null : name, minutes, lastPlayed);
             if (!entries.TryAdd(id, game) && game.Name is not null)
                 entries[id] = game;
         }

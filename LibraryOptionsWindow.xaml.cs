@@ -1,7 +1,7 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Net;
 using System.Net.Http;
-using System.Reflection;
+
 using System.Text.Json;
 using System.Collections.ObjectModel;
 using System.Windows;
@@ -15,22 +15,38 @@ public partial class LibraryOptionsWindow : Window
     private readonly LibraryDatabase database;
     private readonly IgdbDetailsDownload igdb;
     private readonly Func<bool> isUpdating;
+    private readonly Func<Window, Task> importEmulatedGames;
     private CancellationTokenSource? connectionTest;
     private readonly ObservableCollection<SourceOption> sources;
 
     internal DetailsUpdateOptions? SavedOptions { get; private set; }
     internal LibraryViewOptions SavedView { get; private set; }
 
+    internal void SelectIntegrations() => SettingsCategories.SelectedItem = IntegrationsCategory;
+
+    private void CategoryChanged(object sender, SelectionChangedEventArgs e) => SettingsScroll?.ScrollToTop();
+
+    internal bool GameExecutablesChanged { get; private set; }
+
+    private void ManageEmulatorsClicked(object sender, RoutedEventArgs e)
+    {
+        var window = new EmulationSettingsWindow(database, showPlatforms: false) { Owner = this };
+        window.ShowDialog();
+        GameExecutablesChanged |= window.GameExecutablesChanged;
+    }
+
+    private async void ImportEmulatedGamesClicked(object sender, RoutedEventArgs e) =>
+        await importEmulatedGames(this);
+
     internal LibraryOptionsWindow(LibraryDatabase database, DetailsUpdateOptions options,
-        LibraryViewOptions view, IgdbDetailsDownload igdb, Func<bool> isUpdating)
+        LibraryViewOptions view, IgdbDetailsDownload igdb, Func<bool> isUpdating, Func<Window, Task> importEmulatedGames)
     {
         this.database = database;
         this.igdb = igdb;
         this.isUpdating = isUpdating;
+        this.importEmulatedGames = importEmulatedGames;
         InitializeComponent();
-        var assembly = typeof(LibraryOptionsWindow).Assembly;
-        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersionText.Text = $"Versão {version?.Split('+', 2)[0] ?? assembly.GetName().Version?.ToString()}";
+        AppVersionText.Text = $"Versão {App.VersionLabel}";
         Closed += (_, _) => connectionTest?.Cancel();
         sources = new(options.Order.Select(provider =>
         {
@@ -49,8 +65,10 @@ public partial class LibraryOptionsWindow : Window
         SourceOrder.ItemsSource = sources;
         SourceOrder.SelectedIndex = 0;
         UseFallback.IsChecked = options.AutomaticFallback;
+        UseSteamGridDb.IsChecked = options.UseSteamGridDb;
         LibrarySortOrder.ItemsSource = LibraryViewOptions.SortChoices;
         LibrarySortOrder.SelectedValue = view.Sort;
+        StartupPage.SelectedIndex = view.OpenLibraryOnStartup ? 1 : 0;
         LibraryCoverSize.Minimum = LibraryViewOptions.MinimumCoverSize;
         LibraryCoverSize.Maximum = LibraryViewOptions.MaximumCoverSize;
         LibraryCoverSize.Value = view.CoverSize;
@@ -91,14 +109,15 @@ public partial class LibraryOptionsWindow : Window
 
     private void SaveClicked(object sender, RoutedEventArgs e)
     {
-        var options = DetailsUpdateOptions.Normalize(sources.Select(source => source.Name), UseFallback.IsChecked == true);
+        var options = DetailsUpdateOptions.Normalize(sources.Select(source => source.Name), UseFallback.IsChecked == true,
+            UseSteamGridDb.IsChecked == true);
         var sort = LibrarySortOrder.SelectedValue is LibrarySort selected ? selected : LibrarySort.Title;
         var information = new CoverInformation(ShowCoverTitle.IsChecked == true, ShowCoverPlatform.IsChecked == true,
             ShowCoverProgress.IsChecked == true, ShowCoverReleaseYear.IsChecked == true, ShowCoverDeveloper.IsChecked == true);
         var view = new LibraryViewOptions(sort, LibraryCoverSize.Value, information,
             LibraryCoverShape.SelectedIndex == 1, ShowLibrarySidebar.IsChecked == true,
             ShowSelectionDetails.IsChecked == true, ShowSelectionScreenshots.IsChecked == true,
-            MarkTestedFromSteamAchievements.IsChecked == true);
+            MarkTestedFromSteamAchievements.IsChecked == true, OpenLibraryOnStartup: StartupPage.SelectedIndex == 1);
         try
         {
             database.SaveLibraryOptions(options, view);
@@ -114,6 +133,12 @@ public partial class LibraryOptionsWindow : Window
 
     private void ConfigureIgdbClicked(object sender, RoutedEventArgs e) =>
         new IgdbSetupWindow { Owner = this }.ShowDialog();
+
+    private void ConfigureSteamGridDbClicked(object sender, RoutedEventArgs e)
+    {
+        if (new SteamGridDbSettingsWindow { Owner = this }.ShowDialog() == true)
+            UseSteamGridDb.IsChecked = true;
+    }
 
     private void ConfigureSteamClicked(object sender, RoutedEventArgs e) =>
         new SteamImportWindow(database, configureOnly: true) { Owner = this }.ShowDialog();
@@ -161,6 +186,11 @@ public partial class LibraryOptionsWindow : Window
                         return "IGDB · Configure o Client ID e o Client Secret antes de testar.";
                     await igdb.TestConnectionAsync(saved.UserName, saved.Secret, token);
                     break;
+                case SteamGridDb.Name:
+                    if (new WindowsCredentialStore(SteamGridDb.CredentialTarget).Read() is not { } steamGrid)
+                        return "SteamGridDB · Configure a chave da API antes de testar.";
+                    await SteamGridDb.TestAsync(steamGrid.Secret, token);
+                    break;
                 case "Wikidata":
                     await CommunityDetailsDownload.TestConnectionAsync(token);
                     break;
@@ -184,6 +214,11 @@ public partial class LibraryOptionsWindow : Window
             }
 
             return $"{provider} limitou as consultas. Tente novamente após {error.RetryAt.ToLocalTime():dd/MM HH:mm:ss}.";
+        }
+        catch (HttpRequestException error) when (provider == SteamGridDb.Name &&
+            error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return "SteamGridDB · A chave da API foi recusada.";
         }
         catch (HttpRequestException error) when (provider == "IGDB" &&
             error.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)

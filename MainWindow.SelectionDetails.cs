@@ -13,6 +13,8 @@ public partial class MainWindow
     private DispatcherOperation? selectionDetailsUpdate;
     private CancellationTokenSource? selectionScreenshotsRequest;
     private CancellationTokenSource? selectionAchievementsRequest;
+    private CancellationTokenSource? selectionTimesRequest;
+    private readonly Dictionary<(string Id, string Title, string? Link), (Uri? Page, HowLongToBeatTimes? Times)> selectionTimes = new();
     private string[] selectionScreenshotUrls = [];
     private int selectionScreenshotIndex;
     private bool selectionScreenshotsEnabled;
@@ -29,16 +31,22 @@ public partial class MainWindow
     private void UpdateSelectionDetails()
     {
         var selected = Games.SelectedItems.Count == 1 ? Games.SelectedItem as Game : null;
+        if (Games.SelectedItems.Count > 0)
+            homeDetailsGameId = null;
+        else if (homeDetailsGameId is not null)
+            selected = catalog.FirstOrDefault(game => game.Id == homeDetailsGameId && !game.IsHidden);
         if (explicitSelectionDetailsId != selected?.Id)
             explicitSelectionDetailsId = null;
         var game = Library.IsVisible && (viewOptions.ShowSelectionDetails || explicitSelectionDetailsId is not null)
             ? selected : null;
+        RestoreMultiSelectionViewport();
         var showScreenshots = game is not null && viewOptions.ShowSelectionScreenshots;
         if (ReferenceEquals(SelectionDetailsPanel.DataContext, game) && selectionScreenshotsEnabled == showScreenshots)
             return;
 
         var gameChanged = (SelectionDetailsPanel.DataContext as Game)?.Id != game?.Id;
         ResetSelectionScreenshots();
+        selectionTimesRequest?.Cancel();
         SelectionSourceDetails.ItemsSource = null;
         SelectionSourceMedia.Content = null;
         manualLookup?.Cancel();
@@ -63,11 +71,115 @@ public partial class MainWindow
         selectionScreenshotsEnabled = showScreenshots;
         if (game is not null)
         {
+            _ = LoadSelectionTimesAsync(game);
             FindManual(game);
             _ = LoadSelectionMediaAsync(game, showScreenshots);
             _ = UpdateSelectionAchievementsAsync(game);
         }
     }
+
+    private static (string Id, string Title, string? Link) TimesKey(Game game) =>
+        (game.Id, game.Title, GameMetadata.Get(game, "HowLongToBeat"));
+
+    private async void RefreshSelectionTimesClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectionDetailsPanel.DataContext is Game game)
+            await LoadSelectionTimesAsync(game, refresh: true);
+    }
+
+    private async Task LoadSelectionTimesAsync(Game game, bool refresh = false)
+    {
+        var key = TimesKey(game);
+        SelectionHowLongToBeatStatus.Text = "";
+        if (!refresh && selectionTimes.TryGetValue(key, out var cached))
+        {
+            ShowSelectionTimes(cached.Times);
+            RefreshSelectionTimesButton.IsEnabled = true;
+            return;
+        }
+
+        selectionTimesRequest?.Cancel();
+        using var request = new CancellationTokenSource();
+        var token = request.Token;
+        selectionTimesRequest = request;
+        RefreshSelectionTimesButton.IsEnabled = false;
+        if (!refresh)
+            SelectionHowLongToBeatTimes.Text = "";
+        try
+        {
+            var page = HowLongToBeat.GamePage(key.Link);
+            var saved = await Task.Run(() => database.ReadHowLongToBeat(game.Id), token);
+            token.ThrowIfCancellationRequested();
+            if (saved is not null && (page is null || page.AbsoluteUri == saved.Page))
+            {
+                page = HowLongToBeat.GamePage(saved.Page);
+                selectionTimes[key] = (page, saved.Times);
+                ShowSelectionTimes(saved.Times);
+                if (!refresh)
+                    return;
+            }
+
+            SelectionHowLongToBeatStatus.Text = "Consultando estimativas…";
+            if (!refresh)
+                await Task.Delay(350, token);
+            if (page is null)
+            {
+                var retry = await Task.Run(() => database.ReadProviderRetry("Wikidata"), token);
+                if (retry is not null && retry > DateTimeOffset.UtcNow)
+                {
+                    if (!request.IsCancellationRequested)
+                        SelectionHowLongToBeatStatus.Text = "Consulta temporariamente indisponível.";
+                    return;
+                }
+                try
+                {
+                    page = await CommunityDetailsDownload.FindHowLongToBeatAsync(game, token);
+                }
+                catch (ProviderRateLimitException error)
+                {
+                    await Task.Run(() => database.SaveProviderRetry("Wikidata", error.RetryAt));
+                    throw;
+                }
+            }
+
+            var times = page is null ? null : await HowLongToBeat.ReadTimesAsync(page, token);
+            token.ThrowIfCancellationRequested();
+            if (page is not null && times is not null)
+            {
+                await Task.Run(() => database.SaveHowLongToBeat(game.Id, page, times), token);
+                token.ThrowIfCancellationRequested();
+                selectionTimes[key] = (page, times);
+                ShowSelectionTimes(times);
+                SelectionHowLongToBeatStatus.Text = refresh ? "Estimativas atualizadas." : "";
+            }
+            else if (selectionTimes.GetValueOrDefault(key).Times is not null)
+                SelectionHowLongToBeatStatus.Text = "Consulta sem novas estimativas. Os tempos salvos foram mantidos.";
+            else
+            {
+                selectionTimes[key] = (page, null);
+                ShowSelectionTimes(null);
+                SelectionHowLongToBeatStatus.Text = "";
+            }
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException or
+            ProviderRateLimitException or SqliteException or KeyNotFoundException or InvalidOperationException or
+            System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            if (!request.IsCancellationRequested)
+                SelectionHowLongToBeatStatus.Text = "Não foi possível consultar as estimativas agora.";
+        }
+        finally
+        {
+            if (selectionTimesRequest == request)
+            {
+                selectionTimesRequest = null;
+                RefreshSelectionTimesButton.IsEnabled = true;
+            }
+        }
+    }
+
+    private void ShowSelectionTimes(HowLongToBeatTimes? times) =>
+        SelectionHowLongToBeatTimes.Text = times is null ? "Sem estimativas confirmadas." : string.Join('\n', times.Lines);
 
     private void UpdateSelectionDetailsWidth() =>
         SelectionDetailsPanel.Width = Math.Clamp(Library.ActualWidth * 0.46, 350, 850);
@@ -298,6 +410,7 @@ public partial class MainWindow
 
     private void ClearGameSelection(object sender, RoutedEventArgs e)
     {
+        homeDetailsGameId = null;
         Games.UnselectAll();
         UpdateSelectionDetails();
         Games.Focus();

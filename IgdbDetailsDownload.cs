@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -32,13 +32,13 @@ internal sealed class IgdbDetailsDownload
     internal IgdbDetailsDownload(HttpClient? client = null) => this.client = client ?? SharedClient;
 
     public async Task<ProviderResult> RunAsync(LibraryDatabase database, string? gameId, bool onlyUncovered, Func<(string ClientId, string Secret)?> credentials,
-        IProgress<SteamDownloadProgress> progress, CancellationToken cancellationToken)
+        IProgress<SteamDownloadProgress> progress, CancellationToken cancellationToken, ImportedDetailsScope? imports = null)
     {
         var updated = 0;
         var unavailable = 0;
         try
         {
-            var pending = database.IgdbCandidates(gameId, onlyUncovered);
+            var pending = database.IgdbCandidates(gameId, onlyUncovered, imports);
             if (pending.Length == 0)
                 return "IGDB · Nenhum jogo pendente.";
             if (credentials() is not { } saved)
@@ -136,6 +136,12 @@ internal sealed class IgdbDetailsDownload
             throw new JsonException("Token IGDB inválido.");
         session = (fingerprint, accessToken, DateTimeOffset.UtcNow.AddSeconds(Math.Max(0, expiry.Value - 60)));
         return accessToken;
+    }
+
+    internal async Task<StoreProfile?> FindByTitleAsync(CommunityGame game, string clientId, string secret, CancellationToken token)
+    {
+        var accessToken = await AuthenticateAsync(clientId, secret, token);
+        return (await FetchAsync([game], null, clientId, accessToken, token)).GetValueOrDefault(game.Id);
     }
 
     private async Task<Dictionary<string, StoreProfile>> FetchAsync(CommunityGame[] batch, int? steamSource,

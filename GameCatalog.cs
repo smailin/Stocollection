@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using System.ComponentModel;
 using System.Globalization;
@@ -24,7 +24,7 @@ public sealed record CoverInformation(bool Title = true, bool Platform = false, 
 
 internal readonly record struct LibraryViewOptions(LibrarySort Sort, double CoverSize, CoverInformation? Information = null,
     bool SquareCovers = false, bool ShowSidebar = true, bool ShowSelectionDetails = true, bool ShowSelectionScreenshots = true,
-    bool MarkTestedFromSteamAchievements = false)
+    bool MarkTestedFromSteamAchievements = false, bool OpenLibraryOnStartup = false)
 {
     public const double MinimumCoverSize = 92;
     public const double MaximumCoverSize = 220;
@@ -97,6 +97,23 @@ internal static class GameCatalog
     }
 }
 
+internal sealed record PrimaryGameOption(string Id, string Title, string Platform, string Origin)
+{
+    public string Label => $"{Title} · {Platform}";
+
+    internal static PrimaryGameOption FromGame(Game game) =>
+        new(game.Id, game.Title, game.Platform, GameMetadata.Get(game, "RomPath") ?? game.Source ?? "Local");
+}
+
+internal sealed record DiscLaunch(string Id, string Title, int Order, string? Path, string? Executable, string? Arguments);
+
+internal sealed record DuplicateGroup(string PrimaryId, string Title, string Platform, int Count)
+{
+    public string Label => $"{Title} · {Platform} ({Count + 1} fichas)";
+}
+
+internal sealed record GameTitleEdit(string Id, string Previous, string Title);
+
 internal sealed record Game(string Id, string Title, string Platform, string Initials, string Color,
     string? Description, bool IsFavoriteByDefault) : INotifyPropertyChanged
 {
@@ -113,8 +130,8 @@ internal sealed record Game(string Id, string Title, string Platform, string Ini
     public string? FullDescription => GameMetadata.Get(this, "FullDescription");
     public string? PersonalNotes => GameMetadata.Get(this, "PersonalNotes");
     public StoreProfile? ManualMedia => GameMetadata.ManualMedia(this);
-    public bool CanLaunchLocally => !SteamLibrary.TryGetAppId(this, out _) &&
-        GameMetadata.Get(this, "Executable") is { } executable && Path.IsPathFullyQualified(executable);
+    public bool CanLaunchLocally => HasDiscs || (!SteamLibrary.TryGetAppId(this, out _) &&
+        GameMetadata.Get(this, "Executable") is { } executable && Path.IsPathFullyQualified(executable));
     public IEnumerable<StoreSection> FixedDetails => GameMetadata.Fields
         .Where(field => field.Section is GameMetadata.Identification or GameMetadata.Release or GameMetadata.Features or GameMetadata.Library &&
             field.Key is not ("Title" or "Platform" or "ReleaseDate" or "Developer" or "Publisher" or "Genres" or
@@ -123,7 +140,12 @@ internal sealed record Game(string Id, string Title, string Platform, string Ini
             ? GameMetadata.Date(GameMetadata.Get(this, field.Key))?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? ""
             : GameMetadata.Get(this, field.Key) ?? ""))
         .Where(section => section.Text.Length != 0);
-    public string? CoverCredit => CoverFile?.StartsWith("igdb-", StringComparison.Ordinal) == true ? "Capa · IGDB" : null;
+    public string? CoverCredit => CoverFile switch
+    {
+        { } name when name.StartsWith("igdb-", StringComparison.Ordinal) => "Capa · IGDB",
+        { } name when name.StartsWith("steamgriddb-", StringComparison.Ordinal) => "Capa · SteamGridDB",
+        _ => null
+    };
     public string PlatformBadge => Platform switch
     {
         "Steam" => "◉",
@@ -140,6 +162,8 @@ internal sealed record Game(string Id, string Title, string Platform, string Ini
     public string? ExternalId { get; init; }
     public bool IsMetadataEdited { get; init; }
     public bool IsHidden { get; init; }
+    public bool HasDuplicates { get; init; }
+    public bool HasDiscs { get; init; }
     public bool CanDelete => Source is null or "manual" or "emulator" or "emulation";
     public bool IsFavorite
     {

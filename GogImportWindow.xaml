@@ -1,0 +1,20 @@
+<Window x:Class="GameHub.GogImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Importar coleção da GOG" WindowStartupLocation="CenterOwner" Style="{StaticResource FullScreenForm}">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,12" TextWrapping="Wrap"
+                   Text="Entre na página oficial da GOG abaixo. Quando sua conta abrir, clique em Ler coleção."/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                <Button Content="← Voltar" IsCancel="True" Margin="0,0,8,0" Padding="12,6"/>
+                <Button x:Name="ReadCollection" Content="Ler coleção" Click="ReadCollectionClicked"
+                        IsEnabled="False" Padding="12,6" Background="{StaticResource AppAccent}"/>
+            </StackPanel>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <wv:WebView2 x:Name="GogPage" AutomationProperties.Name="Página oficial da GOG"/>
+    </DockPanel>
+</Window>

@@ -14,14 +14,14 @@ internal sealed record SteamDownloadProgress(int Processed, int Total, SteamDeta
 internal static class SteamDetailsDownload
 {
     public static async Task<ProviderResult> RunAsync(LibraryDatabase database, string? gameId, bool onlyUncovered, IProgress<SteamDownloadProgress> progress,
-        CancellationToken token)
+        CancellationToken token, ImportedDetailsScope? imports = null, bool includeCovers = true)
     {
         var updated = 0;
         var unavailable = 0;
         try
         {
             token.ThrowIfCancellationRequested();
-            var candidates = database.SteamStoreCandidates(gameId, onlyUncovered);
+            var candidates = database.SteamStoreCandidates(gameId, onlyUncovered, imports, includeCovers);
             if (candidates.Length == 0)
                 return "Nenhum jogo da Steam está pendente de atualização.";
 
@@ -31,7 +31,7 @@ internal static class SteamDetailsDownload
                 token.ThrowIfCancellationRequested();
                 var game = candidates[index];
                 var details = await SteamStore.FetchAsync(game.AppId, token);
-                var cover = !game.CanDownloadCover ? null : await DownloadCoverAsync(game.AppId, game.CoverFile, details, token);
+                var cover = !includeCovers || !game.CanDownloadCover ? null : await DownloadCoverAsync(game.AppId, game.CoverFile, details, token);
                 token.ThrowIfCancellationRequested();
 
                 SteamDetailsUpdate? update = null;

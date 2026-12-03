@@ -1,9 +1,7 @@
 <Window x:Class="GameHub.LibraryOptionsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Configurações do Stocollection" Width="760" Height="700" MinWidth="530" MinHeight="460"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource AppCanvas}"
-        Foreground="{StaticResource AppText}" FontFamily="Segoe UI" FontSize="15">
+        Title="Configurações do Stocollection" WindowStartupLocation="CenterOwner" Style="{StaticResource FullScreenForm}">
     <Window.Resources>
         <Style x:Key="SettingsSection" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource AppChrome}"/>
@@ -12,6 +10,38 @@
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="LibrarySection" TargetType="Border" BasedOn="{StaticResource SettingsSection}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedIndex, ElementName=SettingsCategories}" Value="0">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="IntegrationSection" TargetType="Border" BasedOn="{StaticResource SettingsSection}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedIndex, ElementName=SettingsCategories}" Value="1">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="EmulatorSection" TargetType="Border" BasedOn="{StaticResource SettingsSection}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedIndex, ElementName=SettingsCategories}" Value="2">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="EmulatedGamesSection" TargetType="Border" BasedOn="{StaticResource SettingsSection}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedIndex, ElementName=SettingsCategories}" Value="3">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
     <DockPanel>
@@ -30,11 +60,34 @@
                         Padding="14,7" Background="{StaticResource AppAccent}"/>
             </StackPanel>
         </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="24,18,14,4">
+        <Border DockPanel.Dock="Left" Background="{StaticResource AppChrome}" BorderBrush="{StaticResource AppDivider}"
+                BorderThickness="0,0,1,0" Padding="12,18,12,4">
+            <ListBox x:Name="SettingsCategories" Width="156" SelectedIndex="0" SelectionChanged="CategoryChanged"
+                     Background="Transparent" BorderThickness="0" Foreground="{StaticResource AppText}"
+                     AutomationProperties.Name="Categorias das configurações">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="10,8"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBoxItem Content="Biblioteca"/>
+                <ListBoxItem x:Name="IntegrationsCategory" Content="Integrações"/>
+                <ListBoxItem Content="Emuladores"/>
+                <ListBoxItem Content="Jogos de emulação"/>
+            </ListBox>
+        </Border>
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" Margin="18,18,14,4">
             <StackPanel Margin="0,0,10,0">
-                <Border Style="{StaticResource SettingsSection}">
+                <Border Style="{StaticResource LibrarySection}">
                     <StackPanel>
                         <TextBlock Text="Biblioteca" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <StackPanel Margin="0,0,0,12">
+                            <Label Content="Página inicial" Target="{Binding ElementName=StartupPage}" Padding="0,0,0,6"/>
+                            <ComboBox x:Name="StartupPage" Width="225" Padding="8,5" HorizontalAlignment="Left">
+                                <ComboBoxItem Content="Início"/>
+                                <ComboBoxItem Content="Biblioteca"/>
+                            </ComboBox>
+                        </StackPanel>
                         <WrapPanel>
                             <StackPanel Margin="0,0,24,8">
                                 <Label Content="Ordenação padrão" Target="{Binding ElementName=LibrarySortOrder}" Padding="0,0,0,6"/>
@@ -84,7 +137,7 @@
                         </CheckBox>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource SettingsSection}">
+                <Border Style="{StaticResource IntegrationSection}">
                     <StackPanel>
                 <TextBlock Text="Fontes de detalhes" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,5"/>
                 <TextBlock Text="A primeira fonte é a preferida. Use Subir e Descer para mudar a ordem."
@@ -113,16 +166,25 @@
                            Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource SettingsSection}">
+                <Border Style="{StaticResource IntegrationSection}">
+                    <StackPanel>
+                        <TextBlock Text="Fontes de capas" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="UseSteamGridDb" Content="Usar SteamGridDB para capas que ainda faltam" Margin="0,0,0,4"/>
+                        <TextBlock Text="Procura artes verticais na SteamGridDB após consultar as fontes disponíveis. Requer uma chave da API."
+                                   Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource IntegrationSection}">
                     <StackPanel>
                 <TextBlock Text="Credenciais" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <WrapPanel>
                     <Button Content="Configurar IGDB" Click="ConfigureIgdbClicked" Padding="12,5" Margin="0,0,8,0"/>
-                    <Button Content="Configurar Steam" Click="ConfigureSteamClicked" Padding="12,5"/>
+                    <Button Content="Configurar Steam" Click="ConfigureSteamClicked" Padding="12,5" Margin="0,0,8,0"/>
+                    <Button Content="Configurar SteamGridDB" Click="ConfigureSteamGridDbClicked" Padding="12,5"/>
                 </WrapPanel>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource SettingsSection}">
+                <Border Style="{StaticResource IntegrationSection}">
                     <StackPanel>
                 <TextBlock Text="Conexões das fontes" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <WrapPanel x:Name="ConnectionTests">
@@ -130,11 +192,31 @@
                             Padding="12,5" Margin="0,0,8,8"/>
                     <Button x:Name="TestWikidataButton" Content="Testar Wikidata" Tag="Wikidata" Click="TestConnectionClicked"
                             Padding="12,5" Margin="0,0,8,8"/>
+                    <Button Content="Testar SteamGridDB" Tag="SteamGridDB" Click="TestConnectionClicked"
+                            Padding="12,5" Margin="0,0,8,8"/>
                     <Button x:Name="TestSteamButton" Content="Testar loja Steam" Tag="Steam" Click="TestConnectionClicked"
                             Padding="12,5" Margin="0,0,8,8"/>
                 </WrapPanel>
                 <TextBlock x:Name="ConnectionFeedback" Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource EmulatorSection}">
+                    <StackPanel>
+                        <TextBlock Text="Emuladores" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="Cadastre emuladores e configure a plataforma, o executável e os argumentos de cada um."
+                                   Foreground="{StaticResource AppMuted}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                        <Button Content="Gerenciar emuladores" Click="ManageEmulatorsClicked"
+                                HorizontalAlignment="Left" Padding="12,6"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource EmulatedGamesSection}">
+                    <StackPanel>
+                        <TextBlock Text="Jogos de emulação" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="Adicione arquivos de jogos à biblioteca usando um emulador cadastrado."
+                                   Foreground="{StaticResource AppMuted}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                        <Button Content="Importar jogos" Click="ImportEmulatedGamesClicked"
+                                HorizontalAlignment="Left" Padding="12,6"/>
                     </StackPanel>
                 </Border>
                 <TextBlock x:Name="OptionsFeedback" Foreground="#FFB3AB" Margin="0,10,0,0" TextWrapping="Wrap"

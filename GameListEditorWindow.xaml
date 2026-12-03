@@ -1,0 +1,73 @@
+<Window x:Class="GameHub.GameListEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Editar lista de jogos" WindowStartupLocation="CenterOwner" Style="{StaticResource FullScreenForm}">
+    <DockPanel Margin="22" KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <WrapPanel Margin="0,0,0,12">
+                <Button x:Name="Back" Content="← Voltar" Click="BackClicked" Margin="0,0,8,0" Padding="14,8"/>
+                <Button x:Name="SaveTitles" Content="Salvar títulos" Click="SaveClicked" Padding="14,8"
+                        Background="{StaticResource AppAccent}" IsEnabled="False"/>
+                <TextBlock Text="Editar lista de jogos" FontSize="20" FontWeight="SemiBold"
+                           VerticalAlignment="Center" Margin="16,0,0,0"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,8">
+                <Label Content="Buscar" Target="{Binding ElementName=Search}" VerticalAlignment="Center" Padding="0,0,8,0"/>
+                <TextBox x:Name="Search" Width="310" AutomationProperties.Name="Buscar por título ou plataforma"
+                         ToolTip="Buscar por título ou plataforma" TextChanged="FilterChanged" Margin="0,0,12,0"/>
+                <CheckBox x:Name="SuggestionsOnly" Content="Só jogos com sugestões" VerticalAlignment="Center"
+                          Checked="FilterChanged" Unchecked="FilterChanged" Margin="0,0,12,0"/>
+                <Button x:Name="ApplySuggestions" Content="Aplicar sugestões visíveis" Click="ApplyAllSuggestions" IsEnabled="False"/>
+            </WrapPanel>
+            <TextBlock x:Name="Feedback" Foreground="{StaticResource AppMuted}" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+        <Grid DockPanel.Dock="Top" Margin="8,0,20,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="130"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Título atual"/>
+            <TextBlock Grid.Column="1" Text="Plataforma"/>
+            <TextBlock Grid.Column="2" Text="Título para salvar"/>
+            <TextBlock Grid.Column="3" Text="Sugestão"/>
+        </Grid>
+        <ListBox x:Name="Rows" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 AutomationProperties.Name="Títulos da biblioteca">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="3,3,0,3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="130"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding OriginalTitle}" ToolTip="{Binding OriginalInfo}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Platform}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                        <TextBox Grid.Column="2" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="{Binding OriginalTitle}" Margin="0,0,8,0"/>
+                        <TextBlock Grid.Column="3" Text="{Binding SuggestionPreview}" ToolTip="{Binding SuggestedTitle}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{StaticResource AppMuted}" Margin="0,0,8,0"/>
+                        <Button Grid.Column="4" Content="Usar sugestão" Click="ApplySuggestion" Tag="{Binding}"
+                                ToolTip="{Binding SuggestedTitle}" IsEnabled="{Binding CanApplySuggestion}"
+                                HorizontalAlignment="Left"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

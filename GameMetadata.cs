@@ -37,6 +37,7 @@ internal static class GameMetadata
         new("Screenshots", "Capturas de tela", Media, "urls"), new("Artwork", "Artes", Media, "urls"),
         new("Videos", "Vídeos", Media, "urls"), new("Manuals", "Manuais", Media, "urls"),
         new("Wikipedia", "Wikipédia", Media, "url"), new("Website", "Site oficial", Media, "url"),
+        new("HowLongToBeat", "Ficha no How Long to Beat", Media, "url"),
         new("Links", "Outros links", Media, "urls"),
         new("Favorite", "Favorito", Library, "bool"), new("Progress", "Progresso", Library),
         new("Rating", "Avaliação pessoal (0 a 5)", Library, "rating"),
@@ -157,7 +158,7 @@ internal static class GameMetadata
     public static Game Apply(Game game, IReadOnlyDictionary<string, string?> values) => game with
     {
         Title = values.TryGetValue("Title", out var title) ? title ?? game.Title : game.Title,
-        Platform = values.TryGetValue("Platform", out var platform) ? platform ?? game.Platform : game.Platform,
+        Platform = ConsolePlatforms.Normalize(values.GetValueOrDefault("Platform") ?? game.Platform),
         ReleaseDate = values.TryGetValue("ReleaseDate", out var date) ? Date(date) : game.ReleaseDate,
         Developer = values.TryGetValue("Developer", out var developer) ? developer : game.Developer,
         Publisher = values.TryGetValue("Publisher", out var publisher) ? publisher : game.Publisher,
@@ -173,7 +174,7 @@ internal static class GameMetadata
         SteamReleaseInfo? steamRelease = null)
     {
         var fields = new Dictionary<string, string?>();
-        var platform = overrides.GetValueOrDefault("Platform") ?? game.Platform;
+        var platform = ConsolePlatforms.Normalize(overrides.GetValueOrDefault("Platform") ?? game.Platform);
         var region = overrides.GetValueOrDefault("Region");
         foreach (var profile in profiles.OfType<StoreProfile>())
         {
@@ -208,7 +209,7 @@ internal static class GameMetadata
             platform.Equals("Steam", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        var matching = releases.Where(release => platform.Equals(release.Platform, StringComparison.OrdinalIgnoreCase) ||
+        var matching = releases.Where(release => platform.Equals(ConsolePlatforms.Normalize(release.Platform), StringComparison.OrdinalIgnoreCase) ||
             platform.Equals(release.Abbreviation, StringComparison.OrdinalIgnoreCase) ||
             (platform.Equals("Windows", StringComparison.OrdinalIgnoreCase) &&
                 release.Platform.Equals("PC (Microsoft Windows)", StringComparison.OrdinalIgnoreCase))).ToArray();

@@ -4,5 +4,9 @@ namespace GameHub;
 
 public partial class StartupWindow : Window
 {
-    public StartupWindow() => InitializeComponent();
+    public StartupWindow()
+    {
+        InitializeComponent();
+        StartupVersion.Text = $"v{App.VersionLabel}";
+    }
 }

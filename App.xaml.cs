@@ -1,5 +1,6 @@
-﻿using System.Configuration;
+using System.Configuration;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -12,6 +13,10 @@ namespace GameHub;
 /// </summary>
 public partial class App : Application
 {
+    internal static string VersionLabel { get; } =
+        typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', 2)[0]
+        ?? typeof(App).Assembly.GetName().Version?.ToString() ?? "";
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,

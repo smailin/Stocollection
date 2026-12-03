@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
@@ -35,6 +36,9 @@ public partial class MainWindow : Window
     private Game[] catalog = [];
     private string? catalogError;
     private CancellationTokenSource? detailsDownload;
+    private readonly HashSet<string> pendingImportedDetails = new(StringComparer.Ordinal);
+    private bool checkAllImportedDetails;
+    private bool detectingSteam;
     private CancellationTokenSource? manualLookup;
     private Task<SteamLocalScan>? installedScan;
     private SteamLocalScan? installedSteam;
@@ -52,10 +56,16 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer coverSizeSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly IgdbDetailsDownload igdb = new();
+    private readonly ObservableCollection<LibraryNotification> notifications = new();
+    private int unreadNotifications;
+
+    private sealed record LibraryNotification(string Title, string Message, DateTimeOffset Time);
 
     public MainWindow()
     {
         InitializeComponent();
+        HeaderVersion.Text = $"v{App.VersionLabel}";
+        NotificationsList.ItemsSource = notifications;
         var menuItemStyle = (Style)FindResource("GameContextMenuItem");
         foreach (var (sort, label) in LibraryViewOptions.SortChoices)
         {
@@ -91,6 +101,7 @@ public partial class MainWindow : Window
             selectionDetailsUpdate?.Abort();
             selectionScreenshotsRequest?.Cancel();
             selectionAchievementsRequest?.Cancel();
+            selectionTimesRequest?.Cancel();
         };
     }
 
@@ -104,15 +115,20 @@ public partial class MainWindow : Window
             UpdateLibrarySortButton();
             SortLibraryButton.IsEnabled = true;
             OptionsButton.IsEnabled = true;
+            ConfigurationMenu.IsEnabled = LibraryNavigationMenu.IsEnabled = EmulatorsMenu.IsEnabled =
+                PlatformsMenu.IsEnabled = StoresMenu.IsEnabled = true;
             EnableDetailsActions(true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or SqliteException or InvalidDataException)
         {
             catalogError = "Não foi possível abrir ou inicializar o banco da biblioteca.";
+            AddNotification("Biblioteca", catalogError);
         }
 
         RefreshPlatforms();
         loadingLibrary = false;
+        if (viewOptions.OpenLibraryOnStartup)
+            ShowLibraryPage();
         RefreshLibrary();
     }
 
@@ -126,6 +142,52 @@ public partial class MainWindow : Window
             await RefreshInstalledSteamAsync();
     }, DispatcherPriority.Background);
 
+    private void AddNotification(string title, string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        notifications.Insert(0, new(title, message, DateTimeOffset.Now));
+        if (notifications.Count > 30)
+            notifications.RemoveAt(notifications.Count - 1);
+        NotificationsEmpty.Visibility = Visibility.Collapsed;
+        if (!NotificationsPopup.IsOpen)
+            unreadNotifications = Math.Min(unreadNotifications + 1, notifications.Count);
+        UpdateNotificationBadge();
+    }
+
+    private void OpenNotificationsClicked(object sender, RoutedEventArgs e)
+    {
+        unreadNotifications = 0;
+        UpdateNotificationBadge();
+        NotificationsPopup.IsOpen = true;
+        if (NotificationsPopup.Child is UIElement panel)
+            panel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
+    private void CloseNotificationsClicked(object sender, RoutedEventArgs e)
+    {
+        NotificationsPopup.IsOpen = false;
+        NotificationsButton.Focus();
+    }
+
+    private void UpdateNotificationBadge()
+    {
+        NotificationBadgeCount.Text = unreadNotifications.ToString(CultureInfo.CurrentCulture);
+        NotificationBadge.Visibility = unreadNotifications > 0 ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(NotificationsButton,
+            unreadNotifications == 0 ? "Notificações" : $"Notificações ({unreadNotifications})");
+    }
+
+    private void NotificationsKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape)
+            return;
+
+        e.Handled = true;
+        CloseNotificationsClicked(sender, e);
+    }
+
     private void ImportSteamClicked(object sender, RoutedEventArgs e)
     {
         LibraryMenu.IsOpen = false;
@@ -134,18 +196,118 @@ public partial class MainWindow : Window
         if (importer.ImportedCatalog is not Game[] updated)
             return;
 
+        var added = updated.Length - catalog.Length;
         catalog = updated;
         RefreshPlatforms();
         RefreshLibrary();
+        AddNotification("Importação da Steam", $"Jogos adicionados à biblioteca: {Math.Max(0, added)}.");
+        QueueSteamDetails(importer.ImportedAppIds);
+    }
+
+    private async void ImportGogCollectionClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        var importer = new GogImportWindow { Owner = this };
+        if (importer.ShowDialog() != true || importer.Games is not { } collection)
+            return;
+
+        try
+        {
+            var (added, configured) = await Task.Run(() =>
+            {
+                GogGame[] installed;
+                try
+                {
+                    installed = GogLocalLibrary.Scan();
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    installed = [];
+                }
+
+                var byId = installed.ToDictionary(game => game.Id, StringComparer.Ordinal);
+                return database.ImportGogGames(collection.Select(game => byId.TryGetValue(game.Id, out var local)
+                    ? game with { Executable = local.Executable, Arguments = local.Arguments }
+                    : game));
+            });
+            await ApplyGogImportAsync(added, configured);
+            QueueImportedDetails(collection.Select(game => $"gog:{game.Id}"));
+            AddNotification("Importação da GOG", $"Jogos na coleção: {collection.Length}. Adicionados à biblioteca: {added}.");
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            AddNotification("Importação da GOG", "Não foi possível salvar a coleção na biblioteca.");
+        }
+    }
+
+    private async Task ApplyGogImportAsync(int added, string[] configured)
+    {
+        if (added > 0)
+            await RefreshAfterLocalImportAsync(this);
+        foreach (var id in configured)
+            RefreshImportedGame(id);
+    }
+
+    private async void ImportGogClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        ImportGogButton.IsEnabled = false;
+        try
+        {
+            var (installed, added, configured) = await Task.Run(() =>
+            {
+                var games = GogLocalLibrary.Scan();
+                var (count, paths) = database.ImportGogGames(games);
+                return (games, count, paths);
+            });
+            await ApplyGogImportAsync(added, configured);
+            QueueImportedDetails(installed.Select(game => $"gog:{game.Id}"));
+
+            var message = installed.Length == 0 ? "Nenhuma instalação da GOG foi encontrada no Windows."
+                : $"Jogos GOG encontrados: {installed.Length}. Adicionados à biblioteca: {added}.";
+            AddNotification("Instalações da GOG", message);
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            AddNotification("Instalações da GOG", "Não foi possível detectar ou importar os jogos.");
+        }
+        finally
+        {
+            ImportGogButton.IsEnabled = true;
+        }
     }
 
     private async void ImportEmulatorClicked(object sender, RoutedEventArgs e)
     {
         LibraryMenu.IsOpen = false;
-        var importer = new EmulatorImportWindow(database) { Owner = this };
-        importer.ShowDialog();
-        if (importer.AddedCount == 0)
-            return;
+        await ImportEmulatedGamesAsync(this);
+    }
+
+    private async Task ImportEmulatedGamesAsync(Window owner)
+    {
+        while (true)
+        {
+            var importer = new EmulatorImportWindow(database) { Owner = owner };
+            if (importer.ShowDialog() != true)
+                return;
+
+            var (added, existing, missing, ids) = importer.Result;
+            if (added > 0)
+            {
+                await RefreshAfterLocalImportAsync(owner);
+                AddNotification("Importação de jogos emulados", $"Jogos adicionados à biblioteca: {added}.");
+            }
+
+            QueueImportedDetails(ids);
+            var summary = $"Adicionados: {added}. Já cadastrados: {existing}. Arquivos ausentes: {missing}.";
+            if (!ConfirmationDialog.Ask(owner, "Importação de jogos emulados",
+                $"{summary}\n\nDeseja importar mais jogos emulados?"))
+                return;
+        }
+    }
+
+    private async Task RefreshAfterLocalImportAsync(Window owner)
+    {
         try
         {
             var refreshed = await Task.Run(database.Load);
@@ -156,14 +318,24 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or JsonException)
         {
-            MessageBox.Show(this, "Os jogos foram salvos. Reabra o Stocollection para atualizar a biblioteca.", Title);
+            MessageBox.Show(owner, "Os jogos foram salvos. Reabra o Stocollection para atualizar a biblioteca.", Title);
         }
     }
 
-    private void ConfigureEmulatorsClicked(object sender, RoutedEventArgs e)
+    private async void ConfigurePlatformsClicked(object sender, RoutedEventArgs e) =>
+        await OpenEmulationSettingsAsync(showPlatforms: true, (sender as MenuItem)?.Tag as string);
+
+    private async void ConfigureEmulatorsClicked(object sender, RoutedEventArgs e) =>
+        await OpenEmulationSettingsAsync(showPlatforms: false, (sender as MenuItem)?.Tag as string);
+
+    private async Task OpenEmulationSettingsAsync(bool showPlatforms, string? action)
     {
         LibraryMenu.IsOpen = false;
-        new EmulationSettingsWindow(database) { Owner = this }.ShowDialog();
+        var window = new EmulationSettingsWindow(database, showPlatforms) { Owner = this };
+        window.FocusAction(action);
+        window.ShowDialog();
+        if (window.GameExecutablesChanged)
+            await ReloadCatalogAsync(detailsOptions);
     }
 
     private async Task<SteamLocalScan> RefreshInstalledSteamAsync()
@@ -195,6 +367,7 @@ public partial class MainWindow : Window
     private async void DetectSteamClicked(object sender, RoutedEventArgs e)
     {
         LibraryMenu.IsOpen = false;
+        detectingSteam = true;
         EnableDetailsActions(false);
         SteamDownloadStatus.Visibility = Visibility.Visible;
         SteamDownloadProgress.Visibility = Visibility.Collapsed;
@@ -224,6 +397,7 @@ public partial class MainWindow : Window
                 RefreshLibrary();
             }
 
+            QueueSteamDetails(scan.Games.Keys);
             SteamDownloadFeedback.Text = $"Steam local · Instalados: {scan.Games.Count}. Adicionados: {result.Added}." +
                 (scan.Partial ? " Algumas bibliotecas estavam indisponíveis." : "");
         }
@@ -233,10 +407,13 @@ public partial class MainWindow : Window
         }
         finally
         {
+            AddNotification("Instalações da Steam", SteamDownloadFeedback.Text);
             EnableDetailsActions(true);
             StopSteamDownloadButton.Content = "Fechar";
             StopSteamDownloadButton.IsEnabled = true;
             StopSteamDownloadButton.Visibility = Visibility.Visible;
+            detectingSteam = false;
+            ScheduleImportedDetails();
         }
     }
 
@@ -251,14 +428,41 @@ public partial class MainWindow : Window
     private void PlayLocalClicked(object sender, RoutedEventArgs e)
     {
         var context = (sender as FrameworkElement)?.DataContext as Game ?? SelectionDetailsPanel.DataContext;
-        if (context is not Game { CanLaunchLocally: true } game ||
-            GameMetadata.Get(game, "Executable") is not { } executable)
+        if (context is not Game { CanLaunchLocally: true } game)
             return;
 
         try
         {
+            var executable = GameMetadata.Get(game, "Executable");
             var arguments = GameMetadata.Get(game, "Arguments");
-            if (GameMetadata.Get(game, "RomPath") is { } romPath)
+            var romPath = GameMetadata.Get(game, "RomPath");
+            if (game.HasDiscs)
+            {
+                if (PickDisc(game) is not { } disc)
+                    return;
+                executable = disc.Executable;
+                arguments = disc.Arguments;
+                romPath = disc.Path;
+                if (string.IsNullOrWhiteSpace(romPath) || string.IsNullOrWhiteSpace(executable))
+                {
+                    ConfirmationDialog.Acknowledge(this, "Disco indisponível",
+                        "O disco selecionado precisa de um arquivo e de um executável de emulador.");
+                    return;
+                }
+            }
+            if (executable is null)
+                return;
+            if (game.Source == "gog")
+            {
+                if (GogLocalLibrary.ResolveRegisteredExecutable(game.ExternalId, executable) is not { } validated)
+                {
+                    MessageBox.Show(this, "O executável não foi validado na pasta de instalação registrada pela GOG.", Title);
+                    return;
+                }
+                executable = validated;
+            }
+
+            if (romPath is not null)
             {
                 if (!File.Exists(romPath))
                 {
@@ -273,11 +477,30 @@ public partial class MainWindow : Window
                 WorkingDirectory = Path.GetDirectoryName(executable) ?? "",
                 UseShellExecute = false
             });
+            if (process is not null)
+                _ = RecordGameLaunchAsync(game);
         }
-        catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception error) when (error is Win32Exception or SqliteException or IOException or InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             MessageBox.Show(this, "Não foi possível iniciar o jogo. Confira o executável na seção Execução.", Title);
         }
+    }
+
+    private DiscLaunch? PickDisc(Game game)
+    {
+        var discs = database.ReadDiscLaunches(game.Id);
+        if (discs.Length == 0)
+        {
+            ConfirmationDialog.Acknowledge(this, "Discos indisponíveis", "Nenhum disco foi encontrado para esta ficha.");
+            return null;
+        }
+
+        var options = discs.Select(disc => new PrimaryGameOption(disc.Id,
+            $"Disco {EmulatorProfile.DiscNumber(Path.GetFileNameWithoutExtension(disc.Path) ?? disc.Title) ?? disc.Order.ToString(CultureInfo.InvariantCulture)}",
+            game.Platform, disc.Path ?? disc.Title)).ToArray();
+        var dialog = new PrimaryGameDialog(this, options, heading: $"Jogar · {game.Title}",
+            instructions: "Escolha qual disco abrir no emulador.", action: "Jogar");
+        return dialog.ShowDialog() == true ? discs.FirstOrDefault(disc => disc.Id == dialog.SelectedId) : null;
     }
 
     private void CoverLaunchClicked(object sender, RoutedEventArgs e)
@@ -310,6 +533,8 @@ public partial class MainWindow : Window
                 {
                     UseShellExecute = true
                 });
+                if (!install && game is not null)
+                    _ = RecordGameLaunchAsync(game);
             }
             else if (!install)
             {
@@ -327,30 +552,36 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenLibraryMenu(object sender, RoutedEventArgs e) => LibraryMenu.IsOpen = true;
+    private void OpenLibraryMenu(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.PlacementTarget = LibraryMenuButton;
+        LibraryMenu.IsOpen = true;
+    }
 
-    private void LibraryMenuOpened(object sender, EventArgs e) => ImportSteamButton.Focus();
+    private void LibraryMenuOpened(object sender, EventArgs e)
+    {
+        var visibility = EditorHost.Content is null ? Visibility.Visible : Visibility.Collapsed;
+        LibraryNavigationMenu.Visibility = LibraryMaintenanceMenu.Visibility = visibility;
+        SteamImportMenu.Visibility = GogImportMenu.Visibility = visibility;
+        (LibraryNavigationMenu.IsVisible ? LibraryNavigationMenu : ConfigurationMenu).Focus();
+    }
 
     private void LibraryMenuClosed(object sender, EventArgs e)
     {
-        if (Library.Visibility == Visibility.Visible && LibraryMenuButton.IsEnabled)
+        if (LibraryMenuButton.IsVisible && LibraryMenuButton.IsEnabled)
             LibraryMenuButton.Focus();
     }
 
-    private void LibraryMenuKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            LibraryMenu.IsOpen = false;
-            e.Handled = true;
-        }
-    }
+    private async void OpenOptionsClicked(object sender, RoutedEventArgs e) => await OpenOptionsAsync();
 
-    private async void OpenOptionsClicked(object sender, RoutedEventArgs e)
+    private async Task OpenOptionsAsync(bool showIntegrations = false)
     {
         LibraryMenu.IsOpen = false;
         var options = new LibraryOptionsWindow(database, detailsOptions, viewOptions, igdb,
-            () => detailsDownload is not null) { Owner = this };
+            () => detailsDownload is not null, ImportEmulatedGamesAsync) { Owner = this };
+        if (showIntegrations)
+            options.SelectIntegrations();
+        var reload = false;
         if (options.ShowDialog() == true && options.SavedOptions is { } saved)
         {
             var orderChanged = !saved.Order.SequenceEqual(detailsOptions.Order);
@@ -360,9 +591,10 @@ public partial class MainWindow : Window
             ApplyCoverOptions();
             UpdateLibrarySortButton();
             RefreshLibrary();
-            if (orderChanged)
-                await ReloadCatalogAsync(saved);
+            reload = orderChanged;
         }
+        if (reload || options.GameExecutablesChanged)
+            await ReloadCatalogAsync(detailsOptions);
     }
 
     private async Task ReloadCatalogAsync(DetailsUpdateOptions options)
@@ -402,23 +634,73 @@ public partial class MainWindow : Window
     }
 
     private void EnableDetailsActions(bool enabled) =>
-        LibraryMenuButton.IsEnabled = UpdateMissingDetails.IsEnabled = UpdateGameDetailsButton.IsEnabled = enabled;
+        SteamImportMenu.IsEnabled = GogImportMenu.IsEnabled = EmulatorImportMenu.IsEnabled =
+            LibraryMaintenanceMenu.IsEnabled = SeparateUpdatesMenu.IsEnabled = UpdateGameDetailsButton.IsEnabled = enabled;
 
-    private async Task RunDetailsDownload(string? gameId, bool releaseOnly = false, bool startup = false)
+    private async void UpdateSeparatelyClicked(object sender, RoutedEventArgs e)
     {
-        if (detailsDownload is not null)
+        LibraryMenu.IsOpen = false;
+        if (sender is not MenuItem { Tag: string action })
+            return;
+        await RunDetailsDownload(null, content: action == "Images" ? DetailsContent.Images : DetailsContent.Data,
+            provider: DetailsUpdateOptions.Providers.Contains(action) ? action : null);
+    }
+
+    private void CheckImportedDetailsClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        checkAllImportedDetails = true;
+        ScheduleImportedDetails();
+    }
+
+    private void QueueSteamDetails(IEnumerable<uint> appIds)
+    {
+        var apps = appIds.ToHashSet();
+        QueueImportedDetails(catalog.Where(game => game.Source == "steam" &&
+            SteamLibrary.TryGetAppId(game, out var appId) && apps.Contains(appId)).Select(game => game.Id));
+    }
+
+    private void QueueImportedDetails(IEnumerable<string> ids)
+    {
+        pendingImportedDetails.UnionWith(ids);
+        ScheduleImportedDetails();
+    }
+
+    private void ScheduleImportedDetails()
+    {
+        if (detailsDownload is not null || detectingSteam || (!checkAllImportedDetails && pendingImportedDetails.Count == 0))
+            return;
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            if (!IsVisible || detailsDownload is not null || detectingSteam ||
+                (!checkAllImportedDetails && pendingImportedDetails.Count == 0))
+                return;
+            var imports = checkAllImportedDetails ? ImportedDetailsScope.All : ImportedDetailsScope.ForIds(pendingImportedDetails);
+            checkAllImportedDetails = false;
+            pendingImportedDetails.Clear();
+            await RunDetailsDownload(null, imports: imports);
+        }, DispatcherPriority.Background);
+    }
+
+    private async Task RunDetailsDownload(string? gameId, bool releaseOnly = false, bool startup = false,
+        ImportedDetailsScope? imports = null, DetailsContent content = DetailsContent.Both, string? provider = null)
+    {
+        if (detailsDownload is not null || detectingSteam)
             return;
 
         using var cancellation = new CancellationTokenSource();
         detailsDownload = cancellation;
-        UpdateMissingDetails.IsEnabled = UpdateGameDetailsButton.IsEnabled = false;
+        UpdateMissingDetails.IsEnabled = UpdateGameDetailsButton.IsEnabled =
+            DetectSteamMenuItem.IsEnabled = SeparateUpdatesMenu.IsEnabled = false;
         StopSteamDownloadButton.Content = "Parar";
         StopSteamDownloadButton.Visibility = Visibility.Visible;
         StopSteamDownloadButton.IsEnabled = true;
         SteamDownloadStatus.Visibility = SteamDownloadProgress.Visibility = Visibility.Visible;
         SteamDownloadProgress.IsIndeterminate = true;
-        SteamDownloadFeedback.Text = startup ? "Verificando instalações da Steam…" : "Preparando a atualização da biblioteca…";
-        var options = detailsOptions;
+        SteamDownloadFeedback.Text = startup ? "Verificando instalações da Steam…" : imports is not null
+            ? "Verificando detalhes e imagens dos jogos importados…" : "Preparando a atualização da biblioteca…";
+        var options = provider is null ? detailsOptions : detailsOptions with { Order = [provider], AutomaticFallback = false };
+        var includeCovers = content != DetailsContent.Data;
         var markTested = viewOptions.MarkTestedFromSteamAchievements;
         var progress = new Progress<(string Source, SteamDownloadProgress Update)>(item =>
             ReportDetailsDownload(item.Source, item.Update));
@@ -462,6 +744,7 @@ public partial class MainWindow : Window
                 }
                 if (!token.IsCancellationRequested && SelectionDetailsPanel.DataContext is Game selected)
                     _ = RefreshSelectedAccountStatsAsync(selected);
+                RefreshHome();
             }
             SteamDownloadFeedback.Text = await Task.Run(async () =>
             {
@@ -473,20 +756,31 @@ public partial class MainWindow : Window
                 var attempted = new HashSet<string>();
                 var coverProgress = new CoverProgress(update =>
                     ((IProgress<(string, SteamDownloadProgress)>)progress).Report(("Capas", update)));
-                var covers = await CoverDownload.CompleteAsync(database, gameId, attempted, coverProgress, token);
-                var result = await DetailsUpdate.RunAsync(database, options, gameId,
+                var covers = includeCovers ? await CoverDownload.CompleteAsync(database, gameId, attempted, coverProgress, token, imports) : 0;
+                var result = content == DetailsContent.Images ? "" : await DetailsUpdate.RunAsync(database, options, gameId,
                     (source, onlyUncovered, report, ct) => source switch
                     {
-                        "Steam" => SteamDetailsDownload.RunAsync(database, gameId, onlyUncovered, report, ct),
-                        "Wikidata" => CommunityDetailsDownload.RunAsync(database, gameId, onlyUncovered, report, ct),
+                        "Steam" => SteamDetailsDownload.RunAsync(database, gameId, onlyUncovered, report, ct, imports, includeCovers),
+                        "Wikidata" => CommunityDetailsDownload.RunAsync(database, gameId, onlyUncovered, report, ct, imports),
                         _ => igdb.RunAsync(database, gameId, onlyUncovered,
-                            () => new WindowsCredentialStore(IgdbSetupWindow.CredentialTarget).Read(), report, ct)
+                            () => new WindowsCredentialStore(IgdbSetupWindow.CredentialTarget).Read(), report, ct, imports)
                     },
-                    (source, update) => ((IProgress<(string, SteamDownloadProgress)>)progress).Report((source, update)), token);
-                if (!token.IsCancellationRequested)
-                    covers += await CoverDownload.CompleteAsync(database, gameId, attempted, coverProgress, token);
-                return string.Join(" ", new[] { accountSummary, result, covers == 0 ? "" : $"Capas preenchidas: {covers}." }
-                    .Where(message => message.Length > 0));
+                    (source, update) => ((IProgress<(string, SteamDownloadProgress)>)progress).Report((source, update)), token, imports, includeCovers);
+                string? coverMessage = null;
+                if (includeCovers && !token.IsCancellationRequested)
+                {
+                    if (content != DetailsContent.Images)
+                        covers += await CoverDownload.CompleteAsync(database, gameId, attempted, coverProgress, token, imports);
+                    var extra = await CoverDownload.CompleteMissingAsync(database, gameId, imports,
+                        officialSteam: content == DetailsContent.Images, options.UseSteamGridDb, coverProgress, token);
+                    covers += extra.Count;
+                    coverMessage = extra.Message;
+                }
+
+                var coverSummary = includeCovers && (covers > 0 || content == DetailsContent.Images)
+                    ? $"Capas preenchidas: {covers}." : "";
+                return string.Join(" ", new[] { accountSummary, result, coverSummary, coverMessage }
+                    .Where(message => !string.IsNullOrEmpty(message)));
             });
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -501,11 +795,15 @@ public partial class MainWindow : Window
         {
             if (releaseOnly)
                 await ReloadCatalogAsync(detailsOptions);
+            AddNotification(releaseOnly ? "Datas de lançamento" : imports is not null
+                ? "Detalhes e imagens dos jogos importados" : "Atualização da biblioteca", SteamDownloadFeedback.Text);
             detailsDownload = null;
+            UpdateMissingDetails.IsEnabled = DetectSteamMenuItem.IsEnabled = true;
             EnableDetailsActions(true);
             SteamDownloadProgress.Visibility = Visibility.Collapsed;
             StopSteamDownloadButton.Content = "Fechar";
             StopSteamDownloadButton.IsEnabled = true;
+            ScheduleImportedDetails();
         }
     }
 
@@ -856,6 +1154,7 @@ public partial class MainWindow : Window
         UpdateSidebarNavigation();
         LibraryFiltersButton.Content = chips.Count == 0 ? "Filtros ▾" : $"Filtros ({chips.Count}) ▾";
         QueueSelectionDetails();
+        RefreshHome();
     }
 
     private void RemoveFilterClicked(object sender, RoutedEventArgs e)
@@ -888,7 +1187,7 @@ public partial class MainWindow : Window
         if (shortcut?.StartsWith("status:", StringComparison.Ordinal) == true)
             ProgressFilters.SelectedItems.Add(shortcut[7..]);
         if (shortcut?.StartsWith("platform:", StringComparison.Ordinal) == true)
-            PlatformFilters.SelectedItems.Add(shortcut[9..]);
+            PlatformFilters.SelectedItems.Add(ConsolePlatforms.Normalize(shortcut[9..]));
         updatingFilters = false;
         RefreshLibrary();
     }
@@ -910,7 +1209,7 @@ public partial class MainWindow : Window
             return;
 
         menu.DataContext = game;
-        foreach (var item in menu.Items.OfType<MenuItem>().Where(item => item.Tag is Game[] or "GameLists").ToArray())
+        foreach (var item in menu.Items.OfType<MenuItem>().Where(item => item.Tag is Game[] or "GameLists" or "ChangeDuplicatePrimary" or "UngroupDiscs").ToArray())
             menu.Items.Remove(item);
 
         var multiple = Games.SelectedItems.Count > 1 && Games.SelectedItems.Contains(game);
@@ -927,6 +1226,33 @@ public partial class MainWindow : Window
         }
 
         AddGameListMenu(menu, [game]);
+        if (game.HasDuplicates)
+        {
+            var change = new MenuItem
+            {
+                Header = "Trocar jogo primário",
+                Style = (Style)FindResource("GameContextMenuItem"),
+                Tag = "ChangeDuplicatePrimary"
+            };
+            change.Click += async (_, _) => await ChangePrimaryFromContextAsync(game);
+            menu.Items.Add(change);
+        }
+        if (game.HasDiscs)
+        {
+            var ungroup = new MenuItem
+            {
+                Header = "Separar discos",
+                Style = (Style)FindResource("GameContextMenuItem"),
+                Tag = "UngroupDiscs"
+            };
+            ungroup.Click += async (_, _) =>
+            {
+                if (ConfirmationDialog.Ask(this, "Separar discos", "Voltar a exibir cada disco em sua própria ficha?",
+                    "Separar", "Cancelar"))
+                    await ApplyDuplicateChangeAsync(() => database.UngroupDiscs(game.Id));
+            };
+            menu.Items.Add(ungroup);
+        }
         if (!SteamLibrary.TryGetAppId(game, out var id))
             return;
 
@@ -939,11 +1265,17 @@ public partial class MainWindow : Window
             install.Visibility = Visibility.Visible;
     }
 
+    private Game? multiSelectionAnchor;
+
     private void GameSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var count = Games.SelectedItems.Count;
         SelectedCount.Text = count == 1 ? "1 selecionado" : $"{count} selecionados";
         SelectedCount.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (count < 2)
+            multiSelectionAnchor = null;
+        else if (e.AddedItems.OfType<Game>().LastOrDefault() is { } added)
+            multiSelectionAnchor = added;
         QueueSelectionDetails();
         if (SidebarGames is null || syncingSidebarSelection)
             return;
@@ -968,13 +1300,62 @@ public partial class MainWindow : Window
             foreach (var game in e.AddedItems)
                 if (target.Items.Contains(game) && !target.SelectedItems.Contains(game))
                     target.SelectedItems.Add(game);
-            if (target.IsVisible && e.AddedItems.Count > 0 && target.SelectedItems.Contains(e.AddedItems[^1]))
-                target.ScrollIntoView(e.AddedItems[^1]);
+            if (target.IsVisible && e.AddedItems.Count > 0 && e.AddedItems[^1] is Game added &&
+                target.SelectedItems.Contains(added) && (target != Games || Games.SelectedItems.Count == 1))
+                KeepSelectedGameVisible(target, added);
         }
         finally
         {
             syncingSidebarSelection = false;
         }
+    }
+
+    private void RestoreMultiSelectionViewport()
+    {
+        if (multiSelectionAnchor is not { } anchor)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (ReferenceEquals(multiSelectionAnchor, anchor) && Games.IsVisible &&
+                Games.SelectedItems.Count > 1 && Games.SelectedItems.Contains(anchor))
+            {
+                multiSelectionAnchor = null;
+                KeepSelectedGameVisible(Games, anchor);
+            }
+        }, DispatcherPriority.ContextIdle);
+    }
+
+    private static void KeepSelectedGameVisible(ListBox list, Game game)
+    {
+        if (list.ItemContainerGenerator.ContainerFromItem(game) is not ListBoxItem)
+        {
+            list.ScrollIntoView(game);
+            list.UpdateLayout();
+        }
+        if (list.ItemContainerGenerator.ContainerFromItem(game) is not ListBoxItem item)
+            return;
+
+        DependencyObject? ancestor = item;
+        while (ancestor is not null && ancestor is not ScrollContentPresenter)
+            ancestor = VisualTreeHelper.GetParent(ancestor);
+        if (ancestor is not ScrollContentPresenter { ActualHeight: > 0 } viewport)
+            return;
+
+        var top = item.TranslatePoint(new Point(), viewport).Y;
+        var bottom = top + item.ActualHeight;
+        if (top >= -0.5 && (bottom <= viewport.ActualHeight + 0.5 ||
+            (item.ActualHeight > viewport.ActualHeight && top <= 0.5)))
+            return;
+
+        if (VirtualizingPanel.GetScrollUnit(list) == ScrollUnit.Pixel &&
+            viewport.TemplatedParent is ScrollViewer scroll)
+        {
+            var offset = top < 0 || item.ActualHeight > viewport.ActualHeight ? top : bottom - viewport.ActualHeight;
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset + offset);
+        }
+        else
+            item.BringIntoView();
     }
 
     private void LibraryGameRightClicked(object sender, MouseButtonEventArgs e)
@@ -1019,6 +1400,15 @@ public partial class MainWindow : Window
         var heading = CreateItem($"{selection.Length} jogos selecionados");
         heading.IsEnabled = false;
         menu.Items.Add(heading);
+        var merge = CreateItem("Mesclar jogos");
+        merge.Click += async (_, _) => await MergeSelectionAsync(selection);
+        menu.Items.Add(merge);
+        if (CanGroupDiscs(selection))
+        {
+            var discs = CreateItem("Agrupar discos");
+            discs.Click += async (_, _) => await GroupDiscSelectionAsync(selection);
+            menu.Items.Add(discs);
+        }
 
         var favorites = CreateItem("Favoritos");
         if (selection.Any(game => !game.IsFavorite))
@@ -1080,11 +1470,23 @@ public partial class MainWindow : Window
     {
         RememberGame(game);
         explicitSelectionDetailsId = game.Id;
-        if (Games.SelectedItems.Count > 1)
+        homeDetailsGameId = Games.Items.Contains(game) ? null : game.Id;
+        if (Games.SelectedItems.Count > 1 || homeDetailsGameId is not null)
             Games.UnselectAll();
-        Games.SelectedItem = game;
+        if (homeDetailsGameId is null)
+            Games.SelectedItem = game;
         UpdateSelectionDetails();
     }
+    private void OpenHowLongToBeatClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectionDetailsPanel.DataContext is not Game game)
+            return;
+
+        var address = HowLongToBeat.GamePage(GameMetadata.Get(game, "HowLongToBeat")) ??
+            selectionTimes.GetValueOrDefault(TimesKey(game)).Page ?? HowLongToBeat.Search(game.Title);
+        new GameMediaWindow($"How Long to Beat · {game.Title}", address, null, null) { Owner = this }.ShowDialog();
+    }
+
     private void OpenStoreLinkClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: StoreMedia media })
@@ -1130,9 +1532,7 @@ public partial class MainWindow : Window
             element = "img";
         }
 
-        if (element is not null || media.Kind == "video" ||
-            address.Host is "www.youtube.com" or "youtube.com" or "m.youtube.com" or "youtu.be" or "www.youtube-nocookie.com" ||
-            (address.Host == "store.steampowered.com" && address.Fragment == "#game_highlights"))
+        if (element is not null ? GameMediaWindow.IsImageHost(address) : GameMediaWindow.IsEmbeddedPage(address))
         {
             new GameMediaWindow(media.Title, address, element, attribution) { Owner = this }.ShowDialog();
             return;
@@ -1161,7 +1561,7 @@ public partial class MainWindow : Window
         try
         {
             await Task.Delay(250, lookup.Token);
-            if (!File.Exists(SteamManual.LocalPath(appId)) && !manuals.ContainsKey(appId))
+            if (!SteamManual.HasValidPdf(appId) && !manuals.ContainsKey(appId))
                 manuals[appId] = await SteamManual.FindAsync(appId, lookup.Token);
 
             if (!lookup.IsCancellationRequested && IsCurrentManual(appId))
@@ -1184,7 +1584,7 @@ public partial class MainWindow : Window
 
     private void ShowManualButton(uint appId)
     {
-        var local = File.Exists(SteamManual.LocalPath(appId));
+        var local = SteamManual.HasValidPdf(appId);
         GameManualSection.Visibility = local || manuals.GetValueOrDefault(appId) is not null
             ? Visibility.Visible : Visibility.Collapsed;
         GameManualButton.IsEnabled = !manualsDownloading.Contains(appId);
@@ -1202,17 +1602,29 @@ public partial class MainWindow : Window
         GameManualFeedback.Text = "";
         try
         {
-            if (!File.Exists(path) && manuals.GetValueOrDefault(appId) is { } source)
+            if (!SteamManual.HasValidPdf(appId))
             {
-                GameManualFeedback.Text = "Baixando o manual…";
-                await SteamManual.DownloadAsync(appId, source, CancellationToken.None);
+                GameManualFeedback.Text = "Buscando o manual…";
+                var source = manuals.GetValueOrDefault(appId) ??
+                    await SteamManual.FindAsync(appId, CancellationToken.None);
+                if (source is not null)
+                {
+                    GameManualFeedback.Text = "Baixando o manual…";
+                    await SteamManual.DownloadAsync(appId, source, CancellationToken.None);
+                }
             }
 
-            if (IsCurrentManual(appId) && File.Exists(path))
+            using var pdf = SteamManual.OpenValidPdf(appId);
+            if (!IsCurrentManual(appId))
+                return;
+            if (pdf is null)
             {
-                using var viewer = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-                GameManualFeedback.Text = "";
+                GameManualFeedback.Text = "Manual indisponível ou inválido.";
+                return;
             }
+
+            using var viewer = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            GameManualFeedback.Text = "";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException
             or OperationCanceledException or InvalidDataException or Win32Exception)
@@ -1274,8 +1686,8 @@ public partial class MainWindow : Window
     {
         GameManageMenu.IsOpen = false;
         if (SelectionDetailsPanel.DataContext is not Game { CanDelete: true } game ||
-            MessageBox.Show(this, $"Excluir \"{game.Title}\" da biblioteca? Os arquivos do jogo serão mantidos.",
-                "Excluir jogo", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            !ConfirmationDialog.Ask(this, "Excluir jogo",
+                $"Excluir \"{game.Title}\" da biblioteca? Os arquivos do jogo serão mantidos.", "Excluir", "Cancelar"))
             return;
 
         try
@@ -1314,13 +1726,161 @@ public partial class MainWindow : Window
         updatingFilters = false;
     }
 
+    private async Task MergeSelectionAsync(Game[] selection)
+    {
+        if (DuplicateGamesWindow.ContainsDifferentDiscs(selection))
+        {
+            await GroupDiscSelectionAsync(selection);
+            return;
+        }
+
+        if (selection.Any(game => game.HasDiscs))
+        {
+            ConfirmationDialog.Acknowledge(this, "Discos já agrupados",
+                "Use Separar discos no menu de contexto antes de mesclar essas fichas com outras.");
+            return;
+        }
+
+        var existingGroups = selection.Count(game => game.HasDuplicates);
+        if (existingGroups > 1)
+        {
+            ConfirmationDialog.Acknowledge(this, "Mesclagens existentes",
+                "Desfaça uma das mesclagens na tela Mesclar jogos duplicados antes de juntar os grupos.");
+            return;
+        }
+
+        var options = selection.Where(game => existingGroups == 0 || game.HasDuplicates)
+            .Select(PrimaryGameOption.FromGame).ToArray();
+        var dialog = new PrimaryGameDialog(this, options);
+        if (dialog.ShowDialog() != true || dialog.SelectedId is not { } primary)
+            return;
+
+        await ApplyDuplicateChangeAsync(() => database.MergeDuplicates(primary,
+            selection.Where(game => game.Id != primary).Select(game => game.Id)));
+    }
+
+    private static bool CanGroupDiscs(Game[] selection) => selection.Length > 1 &&
+        selection.All(game => game.Source is "emulator" or "emulation" && !game.HasDuplicates &&
+            !string.IsNullOrWhiteSpace(GameMetadata.Get(game, "RomPath"))) &&
+        selection.Select(game => game.Platform).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 &&
+        selection.Select(game => GameMetadata.Get(game, "RomPath")).Distinct(StringComparer.OrdinalIgnoreCase).Count() == selection.Length;
+
+    private async Task GroupDiscSelectionAsync(Game[] selection)
+    {
+        if (!CanGroupDiscs(selection))
+        {
+            ConfirmationDialog.Acknowledge(this, "Agrupar discos",
+                "Selecione arquivos diferentes da mesma plataforma que ainda estejam em fichas separadas.");
+            return;
+        }
+        var ordered = selection.OrderBy(game =>
+        {
+            var filename = Path.GetFileNameWithoutExtension(GameMetadata.Get(game, "RomPath")) ?? game.Title;
+            return int.TryParse(EmulatorProfile.DiscNumber(filename), out var number) ? number : int.MaxValue;
+        }).ThenBy(game => GameMetadata.Get(game, "RomPath"), StringComparer.OrdinalIgnoreCase).ToArray();
+        var options = ordered.Select(PrimaryGameOption.FromGame).ToArray();
+        var dialog = new PrimaryGameDialog(this, options, heading: "Agrupar discos",
+            instructions: "Escolha a ficha principal. Todos os discos ficarão disponíveis ao jogar.", action: "Agrupar");
+        if (dialog.ShowDialog() == true && dialog.SelectedId is { } primary)
+            await ApplyDuplicateChangeAsync(() => database.GroupDiscs(primary, ordered.Select(game => game.Id).ToArray()));
+    }
+
+    private async Task ChangePrimaryFromContextAsync(Game current)
+    {
+        try
+        {
+            var options = database.ReadDuplicateMembers(current.Id);
+            if (options.Length < 2)
+                return;
+
+            var dialog = new PrimaryGameDialog(this, options, current.Id);
+            if (dialog.ShowDialog() == true && dialog.SelectedId is { } primary)
+                await ApplyDuplicateChangeAsync(() => database.ChangeDuplicatePrimary(current.Id, primary));
+        }
+        catch (SqliteException)
+        {
+            ConfirmationDialog.Acknowledge(this, "Trocar jogo primário", "Não foi possível carregar as fichas da mesclagem.");
+        }
+    }
+
+    private async Task ApplyDuplicateChangeAsync(Action change)
+    {
+        try
+        {
+            change();
+        }
+        catch (Exception error) when (error is SqliteException or InvalidOperationException)
+        {
+            ConfirmationDialog.Acknowledge(this, "Mesclar jogos duplicados",
+                "Não foi possível salvar a mesclagem. A seleção pode ter mudado.");
+            return;
+        }
+        await ReloadMergedLibraryAsync();
+    }
+
+    private async void MergeDuplicateGamesClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        var window = new DuplicateGamesWindow(database, catalog) { Owner = this };
+        window.ShowDialog();
+        if (window.Changed)
+            await ReloadMergedLibraryAsync();
+    }
+
+    private async Task ReloadMergedLibraryAsync()
+    {
+        try
+        {
+            catalog = await Task.Run(database.Load);
+            RefreshPlatforms();
+            RefreshLibrary();
+            RefreshHome();
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            AddNotification("Mesclar jogos duplicados", "A mesclagem foi salva. Reabra o aplicativo para atualizar a biblioteca.");
+        }
+    }
+
+    private async void EditGameListClicked(object sender, RoutedEventArgs e)
+    {
+        LibraryMenu.IsOpen = false;
+        var window = new GameListEditorWindow(database, catalog) { Owner = this };
+        window.ShowDialog();
+        if (window.SavedIds.Count == 0)
+            return;
+
+        await ReloadCatalogAsync(detailsOptions);
+        QueueImportedDetails(catalog.Where(game => window.SavedIds.Contains(game.Id) &&
+            game.Source is "steam" or "gog" or "emulator" or "emulation").Select(game => game.Id));
+    }
+
+    private void RegisterGameClicked(object sender, RoutedEventArgs e)
+    {
+        if (loadingLibrary || EditorHost.Content is not null)
+            return;
+        var recomp = (sender as MenuItem)?.Tag as string == "Recomp";
+        var draft = new Game(Guid.NewGuid().ToString("N"), "", recomp ? "Windows" : "", "", "#254761", "", false)
+            { Source = "manual", Metadata = recomp ? new Dictionary<string, string?> { ["Edition"] = "Recomp" } : new Dictionary<string, string?>() };
+        ShowGameEditor(draft, null, isNew: true, recomp);
+    }
+
     private void EditDetailsClicked(object sender, RoutedEventArgs e)
     {
         if (SelectionDetailsPanel.DataContext is not Game game)
             return;
 
         bool? installed = installedSteam is not null && SteamLibrary.TryGetAppId(game, out _) ? IsInstalled(game) : null;
-        EditorHost.Content = new EditGameView(game, database, installed, updated => CloseEditor(game, updated));
+        ShowGameEditor(game, installed);
+    }
+
+    private void ShowGameEditor(Game game, bool? installed, bool isNew = false, bool recomp = false)
+    {
+        var wasHome = HomePage.Visibility == Visibility.Visible;
+        HomePage.Visibility = Visibility.Collapsed;
+        EditorHeading.Text = isNew ? recomp ? "Cadastrar recomp" : "Cadastrar jogo" : "";
+        EditorHost.Content = new EditGameView(game, database, installed, updated => CloseEditor(game, updated, isNew, wasHome),
+            isNew, recomp);
         Library.Visibility = Visibility.Collapsed;
         EditorNavigation.Visibility = Visibility.Visible;
         EditorHost.Visibility = Visibility.Visible;
@@ -1333,17 +1893,28 @@ public partial class MainWindow : Window
             editor.Save();
     }
 
-    private void CloseEditor(Game game, Game? updated)
+    private void CloseEditor(Game game, Game? updated, bool isNew, bool wasHome)
     {
+        var downloadCover = isNew && updated is { CoverOverride: false } &&
+            EditorHost.Content is EditGameView { HasLookupCover: true };
         EditorHost.Visibility = Visibility.Collapsed;
         EditorHost.Content = null;
         EditorNavigation.Visibility = Visibility.Collapsed;
-        Library.Visibility = Visibility.Visible;
+        if (wasHome && updated is null)
+            HomePage.Visibility = Visibility.Visible;
+        else
+            Library.Visibility = Visibility.Visible;
 
         if (updated is not null && !ReferenceEquals(updated, game))
         {
             var index = Array.FindIndex(catalog, item => item.Id == game.Id);
-            if (index >= 0)
+            if (isNew)
+            {
+                catalog = [.. catalog, updated];
+                if (downloadCover)
+                    _ = FillNewGameCoverAsync(updated.Id);
+            }
+            else if (index >= 0)
             {
                 try
                 {
@@ -1370,10 +1941,29 @@ public partial class MainWindow : Window
         }
 
         UpdateSelectionDetails();
-        if (updated is null)
+        if (updated is null && isNew)
+            LibraryMenuButton.Focus();
+        else if (updated is null)
             EditDetailsButton.Focus();
         else
             Games.Focus();
+    }
+
+    private async Task FillNewGameCoverAsync(string id)
+    {
+        try
+        {
+            var progress = new Progress<SteamDownloadProgress>(update =>
+            {
+                if (update.Cover is { } cover)
+                    ApplyCoverUpdate(cover);
+            });
+            await Task.Run(() => CoverDownload.CompleteAsync(database, id, new HashSet<string>(), progress,
+                CancellationToken.None));
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
     }
 
     private void FavoriteClicked(object sender, RoutedEventArgs e)
